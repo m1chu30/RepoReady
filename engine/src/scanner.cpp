@@ -90,6 +90,7 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
     if (folder.empty() || folder == ".github" || folder == "docs") {
         result.hasContributing = result.hasContributing || stem == "contributing";
         result.hasSecurityPolicy = result.hasSecurityPolicy || stem == "security";
+        result.hasCodeOfConduct = result.hasCodeOfConduct || stem == "code_of_conduct";
     }
 }
 

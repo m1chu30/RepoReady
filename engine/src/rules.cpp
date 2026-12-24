@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 7> kRules{{
+constexpr std::array<Rule, 9> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -30,6 +30,14 @@ constexpr std::array<Rule, 7> kRules{{
      "Add a heading such as Usage or Examples.",
      "Readers need to see how to use the project.",
      [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasUsageSection; }},
+    {"DOC007", "info", "Code of conduct is missing", "CODE_OF_CONDUCT.md",
+     "Add a code of conduct that explains expected behavior.",
+     "Contributors need to know how people are expected to treat each other.",
+     [](const ScanResult& result) { return !result.hasCodeOfConduct; }},
+    {"DOC008", "warning", "README links to a missing file", "README.md",
+     "Fix the link or add the missing file.",
+     "Broken links stop readers from finding documentation.",
+     [](const ScanResult& result) { return !result.brokenLinks.empty(); }},
     {"SEC001", "warning", "Environment file found", ".env",
      "Check that the file is not committed and rotate any exposed secrets.",
      "Environment files often contain passwords or tokens.",
@@ -59,19 +67,21 @@ std::vector<Rule> evaluate(const ScanResult& result) {
         if (!rule.isViolated(result)) {
             continue;
         }
-        if (rule.id == "DOC005" || rule.id == "DOC006") {
-            Rule finding = rule;
-            finding.path = result.analyzedReadme;
-            findings.push_back(finding);
-            continue;
-        }
-        if (rule.id != "SEC001") {
-            findings.push_back(rule);
-            continue;
-        }
-        for (const std::string& file : result.envFiles) {
-            Rule finding = rule;
-            finding.path = file;
+        Rule finding = rule;
+        const auto addEach = [&](const std::set<std::string>& paths) {
+            for (const std::string& path : paths) {
+                finding.path = path;
+                findings.push_back(finding);
+            }
+        };
+        if (rule.id == "SEC001") {
+            addEach(result.envFiles);
+        } else if (rule.id == "DOC008") {
+            addEach(result.brokenLinks);
+        } else {
+            if (rule.id == "DOC005" || rule.id == "DOC006") {
+                finding.path = result.analyzedReadme;
+            }
             findings.push_back(finding);
         }
     }

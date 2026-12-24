@@ -10,6 +10,110 @@ namespace {
 
 // Larger files are not analyzed, so that a scan stays fast and bounded.
 constexpr std::uintmax_t kMaxReadmeBytes = 256 * 1024;
+constexpr std::size_t kMaxBrokenLinks = 100;
+
+namespace fs = std::filesystem;
+
+int hexValue(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+std::string percentDecode(std::string_view text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && hexValue(text[i + 1]) >= 0 && hexValue(text[i + 2]) >= 0) {
+            out += static_cast<char>(hexValue(text[i + 1]) * 16 + hexValue(text[i + 2]));
+            i += 2;
+        } else {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+// Links and junctions are never followed, so a target behind one is assumed to exist.
+bool isMissing(const fs::path& root, const fs::path& relative) {
+    fs::path current = root;
+    for (const fs::path& part : relative) {
+        if (part.empty()) {
+            continue;
+        }
+        current /= part;
+        std::error_code error;
+        const fs::file_type type = fs::symlink_status(current, error).type();
+        if (type == fs::file_type::not_found) {
+            return true;
+        }
+        if (error || (type != fs::file_type::directory && type != fs::file_type::regular)) {
+            return false;
+        }
+    }
+    return false;
+}
+
+void checkLink(std::string_view link, const fs::path& root, ScanResult& result) {
+    link = link.substr(0, link.find_first_of("#?"));
+    std::string target = percentDecode(link);
+    // Skip URLs, drive letters, network paths and other targets that are not repository files.
+    if (target.empty() || target.starts_with("//") || target.find_first_of(std::string_view(":\\\0", 3)) != std::string::npos) {
+        return;
+    }
+    target.erase(0, target.find_first_not_of('/'));
+    try {
+        const fs::path relative = fs::path(std::u8string(target.begin(), target.end())).lexically_normal();
+        if (relative.empty() || relative == "." || *relative.begin() == "..") {
+            return;
+        }
+        if (result.brokenLinks.size() < kMaxBrokenLinks && isMissing(root, relative)) {
+            const std::u8string utf8 = relative.generic_u8string();
+            result.brokenLinks.insert(std::string(utf8.begin(), utf8.end()));
+        }
+    } catch (const std::exception&) {
+        // Text that is not a valid path cannot be checked.
+    }
+}
+
+// Extracts the destination that starts at position: <a b.md> or a.md "title".
+std::string_view destination(std::string_view line, std::size_t position) {
+    while (position < line.size() && line[position] == ' ') {
+        ++position;
+    }
+    if (position < line.size() && line[position] == '<') {
+        const std::size_t end = line.find('>', position);
+        return end == std::string_view::npos ? std::string_view{} : line.substr(position + 1, end - position - 1);
+    }
+    std::size_t end = position;
+    int depth = 0;
+    while (end < line.size() && line[end] != ' ' && !(line[end] == ')' && depth == 0)) {
+        depth += line[end] == '(' ? 1 : line[end] == ')' ? -1 : 0;
+        ++end;
+    }
+    return line.substr(position, end - position);
+}
+
+void checkLinks(const std::string& text, const fs::path& root, ScanResult& result) {
+    std::string line;  // the text without inline code spans
+    bool code = false;
+    for (const char c : text) {
+        if (c == '`') {
+            code = !code;
+        } else if (!code) {
+            line += c;
+        }
+    }
+    for (std::size_t at = line.find("]("); at != std::string::npos; at = line.find("](", at + 2)) {
+        checkLink(destination(line, at + 2), root, result);
+    }
+    if (line.starts_with("[") && !line.starts_with("[^")) {
+        const std::size_t at = line.find("]:");
+        if (at != std::string::npos) {
+            checkLink(destination(line, at + 2), root, result);
+        }
+    }
+}
 
 bool containsAny(const std::string& text, std::initializer_list<std::string_view> words) {
     for (const std::string_view word : words) {
@@ -56,6 +160,8 @@ void analyzeReadme(const std::filesystem::path& file, const std::string& relativ
         result.analyzedReadme = relative;
     }
 
+    const std::string extension = file.extension().string();
+    const bool markdown = extension != ".rst" && extension != ".adoc";
     std::string line;
     std::string previous;
     std::string fence;  // non-empty while inside a fenced code block
@@ -70,6 +176,10 @@ void analyzeReadme(const std::filesystem::path& file, const std::string& relativ
         }
         const std::size_t start = line.find_first_not_of(' ');
         const std::string text = start == std::string::npos ? std::string{} : line.substr(start);
+
+        if (markdown && fence.empty() && !text.starts_with("```") && !text.starts_with("~~~")) {
+            checkLinks(text, file.parent_path(), result);
+        }
 
         if (!fence.empty()) {
             if (text.starts_with(fence)) {
