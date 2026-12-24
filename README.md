@@ -42,6 +42,8 @@ ctest --preset windows-debug
 | DOC006 | README without a usage section               |
 | DOC007 | Missing CODE_OF_CONDUCT (root, .github, docs) |
 | DOC008 | README links to missing local files         |
+| CI001  | No CI configuration in a code repository     |
+| CI002  | CI that does not appear to run tests         |
 | SEC001 | `.env` files (example templates are ignored) |
 
 ## Safety

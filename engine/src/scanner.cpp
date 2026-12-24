@@ -4,6 +4,7 @@
 #include <system_error>
 #include <vector>
 
+#include "ci.hpp"
 #include "readme.hpp"
 
 namespace repoready {
@@ -62,6 +63,7 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
 
     const std::string name = lowerName(file.filename());
     const std::string extension = lowerName(file.extension());
+    analyzeCiFile(file, toUtf8(relative), result);
     // Only text documents count, so that readme.png is not treated as a README.
     const std::string stem = isDocument(extension) ? lowerName(file.stem()) : std::string{};
     const std::string folder = lowerName(relative.parent_path());

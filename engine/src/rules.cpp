@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 9> kRules{{
+constexpr std::array<Rule, 11> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -38,6 +38,16 @@ constexpr std::array<Rule, 9> kRules{{
      "Fix the link or add the missing file.",
      "Broken links stop readers from finding documentation.",
      [](const ScanResult& result) { return !result.brokenLinks.empty(); }},
+    {"CI001", "info", "No CI configuration found", ".github/workflows",
+     "Add a workflow that builds and tests the project on every pull request.",
+     "Automated checks catch problems before changes are merged.",
+     [](const ScanResult& result) {
+         return !result.hasCi && (!result.languages.empty() || !result.buildSystems.empty());
+     }},
+    {"CI002", "info", "CI does not appear to run tests", ".github/workflows",
+     "Add a test step to the CI configuration.",
+     "A build without tests does not show that the project still works.",
+     [](const ScanResult& result) { return result.hasCi && !result.hasCiTests; }},
     {"SEC001", "warning", "Environment file found", ".env",
      "Check that the file is not committed and rotate any exposed secrets.",
      "Environment files often contain passwords or tokens.",

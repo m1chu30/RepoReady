@@ -74,6 +74,14 @@ int main() {
           "broken links");
     check(links.hasCodeOfConduct, "code of conduct");
 
+    check(!links.hasCi, "no CI yet");
+    fs::create_directories(root / ".github" / "workflows");
+    std::ofstream(root / ".github" / "workflows" / "ci.yml") << "steps:\n  - run: npm ci\n  # run: npm test\n";
+    const repoready::ScanResult untested = repoready::scanRepository(root);
+    check(untested.hasCi && !untested.hasCiTests, "CI without tests");
+    std::ofstream(root / ".github" / "workflows" / "test.yaml") << "  - run: ctest --test-dir build\n";
+    check(repoready::scanRepository(root).hasCiTests, "CI with tests");
+
     fs::remove(root / "README.md");
     std::ofstream(root / "readme.png") << "";
     check(!repoready::scanRepository(root).hasReadme, "image is not a README");
