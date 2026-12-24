@@ -1,0 +1,7 @@
+build/
+out/
+.vs/
+node_modules/
+dist/
+.env
+.env.*

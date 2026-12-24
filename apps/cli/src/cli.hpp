@@ -1,0 +1,15 @@
+#pragma once
+
+#include <iosfwd>
+#include <string_view>
+#include <vector>
+
+namespace repoready::cli {
+
+	inline constexpr int kExitSuccess = 0;
+	inline constexpr int kExitUsageError = 2;
+
+	// Runs one CLI command. Streams are injected so that tests can capture output.
+	int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err);
+
+}  // namespace repoready::cli
