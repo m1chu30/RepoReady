@@ -20,8 +20,11 @@ struct ScanResult {
     bool truncated = false;
     bool hasReadme = false;
     bool hasLicense = false;
+    bool hasContributing = false;
+    bool hasSecurityPolicy = false;
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
+    std::set<std::string> envFiles;  // relative UTF-8 paths
 };
 
 // Read-only scan. Throws std::invalid_argument if root is not a readable directory.

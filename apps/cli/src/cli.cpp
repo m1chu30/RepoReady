@@ -39,6 +39,7 @@ void printResult(const ScanResult& result, std::ostream& out) {
     out << "Findings:\n";
     for (const Rule& rule : evaluate(result)) {
         out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'
+            << "    Path: " << rule.path << '\n'
             << "    Fix: " << rule.resolution << '\n';
     }
     if (result.truncated) {

@@ -33,7 +33,19 @@ int main() {
     check(!result.languages.contains("JavaScript"), "node_modules excluded");
     check(result.buildSystems.contains("npm"), "npm detected");
     check(result.hasReadme && !result.hasLicense, "documentation files");
+    check(!result.hasContributing && result.envFiles.empty(), "nothing extra");
     check(repoready::scanRepository(root, {.maxEntries = 1}).truncated, "entry limit");
+
+    fs::create_directories(root / ".github");
+    std::ofstream(root / ".github" / "CONTRIBUTING.md") << "";
+    std::ofstream(root / "src" / "SECURITY.md") << "";
+    std::ofstream(root / "src" / ".env") << "";
+    std::ofstream(root / ".env.example") << "";
+
+    const repoready::ScanResult extended = repoready::scanRepository(root);
+    check(extended.hasContributing, "contributing in .github");
+    check(!extended.hasSecurityPolicy, "nested security file ignored");
+    check(extended.envFiles == std::set<std::string>{"src/.env"}, "env files");
 
     bool threw = false;
     try {

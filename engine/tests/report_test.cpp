@@ -7,6 +7,8 @@ int main() {
     repoready::ScanResult result;
     result.fileCount = 2;
     result.hasReadme = true;
+    result.hasContributing = true;
+    result.hasSecurityPolicy = true;
     result.languages["C++"] = 2;
     result.buildSystems = {"CMake", "a\"b\\c\n"};
 

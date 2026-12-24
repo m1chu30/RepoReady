@@ -4,6 +4,8 @@
 
 int main() {
     repoready::ScanResult result;
+    result.hasContributing = true;
+    result.hasSecurityPolicy = true;
     const bool bothMissing = repoready::evaluate(result).size() == 2;
 
     result.hasReadme = true;
@@ -13,7 +15,11 @@ int main() {
     result.hasLicense = true;
     const bool clean = repoready::evaluate(result).empty();
 
-    if (!bothMissing || !licenseOnly || !clean) {
+    result.envFiles = {".env", "api/.env"};
+    const auto env = repoready::evaluate(result);
+    const bool envFound = env.size() == 2 && env.back().path == "api/.env";
+
+    if (!bothMissing || !licenseOnly || !clean || !envFound) {
         std::cerr << "Unexpected findings\n";
         return 1;
     }

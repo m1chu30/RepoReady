@@ -9,9 +9,13 @@ namespace {
 
 namespace fs = std::filesystem;
 
+std::string toUtf8(const fs::path& path) {
+    const std::u8string utf8 = path.generic_u8string();
+    return std::string(utf8.begin(), utf8.end());
+}
+
 std::string lowerName(const fs::path& path) {
-    const std::u8string utf8 = path.u8string();
-    std::string text(utf8.begin(), utf8.end());
+    std::string text = toUtf8(path);
     for (char& c : text) {
         if (c >= 'A' && c <= 'Z') {
             c = static_cast<char>(c - 'A' + 'a');
@@ -25,20 +29,29 @@ bool isExcluded(const std::string& name) {
     return excluded.contains(name);
 }
 
-void classifyFile(const fs::path& file, bool atRoot, ScanResult& result) {
+bool isEnvFile(const std::string& name) {
+    if (name != ".env" && !name.starts_with(".env.")) {
+        return false;
+    }
+    return !name.ends_with(".example") && !name.ends_with(".sample") && !name.ends_with(".template");
+}
+
+void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& result) {
     static const std::map<std::string, std::string> languages{
-        {".c", "C"},            {".h", "C/C++ header"}, {".cpp", "C++"},       {".cc", "C++"},
-        {".cxx", "C++"},        {".hpp", "C++"},        {".cs", "C#"},         {".js", "JavaScript"},
-        {".jsx", "JavaScript"}, {".ts", "TypeScript"},  {".tsx", "TypeScript"}, {".py", "Python"},
-        {".java", "Java"},      {".go", "Go"},          {".rs", "Rust"},       {".html", "HTML"},
+        {".c", "C"},           {".h", "C/C++ header"}, {".cpp", "C++"},       {".cc", "C++"},
+        {".cxx", "C++"},       {".hpp", "C++"},        {".cs", "C#"},         {".js", "JavaScript"},
+        {".jsx", "JavaScript"}, {".ts", "TypeScript"}, {".tsx", "TypeScript"}, {".py", "Python"},
+        {".java", "Java"},     {".go", "Go"},          {".rs", "Rust"},       {".html", "HTML"},
         {".css", "CSS"}};
     static const std::map<std::string, std::string> buildFiles{
-        {"cmakelists.txt", "CMake"},    {"package.json", "npm"},              {"cargo.toml", "Cargo"},
-        {"go.mod", "Go modules"},       {"pom.xml", "Maven"},                 {"build.gradle", "Gradle"},
+        {"cmakelists.txt", "CMake"}, {"package.json", "npm"},        {"cargo.toml", "Cargo"},
+        {"go.mod", "Go modules"},    {"pom.xml", "Maven"},           {"build.gradle", "Gradle"},
         {"build.gradle.kts", "Gradle"}, {"pyproject.toml", "Python project"}, {"makefile", "Make"}};
 
     const std::string name = lowerName(file.filename());
     const std::string extension = lowerName(file.extension());
+    const std::string stem = lowerName(file.stem());
+    const std::string folder = lowerName(relative.parent_path());
 
     if (const auto it = languages.find(extension); it != languages.end()) {
         ++result.languages[it->second];
@@ -49,10 +62,16 @@ void classifyFile(const fs::path& file, bool atRoot, ScanResult& result) {
     if (extension == ".sln" || extension == ".slnx" || extension == ".vcxproj") {
         result.buildSystems.insert("MSBuild");
     }
-    if (atRoot) {
-        const std::string stem = lowerName(file.stem());
+    if (isEnvFile(name)) {
+        result.envFiles.insert(toUtf8(relative));
+    }
+    if (folder.empty()) {
         result.hasReadme = result.hasReadme || stem == "readme";
         result.hasLicense = result.hasLicense || stem == "license";
+    }
+    if (folder.empty() || folder == ".github" || folder == "docs") {
+        result.hasContributing = result.hasContributing || stem == "contributing";
+        result.hasSecurityPolicy = result.hasSecurityPolicy || stem == "security";
     }
 }
 
@@ -98,7 +117,7 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
                 }
             } else if (type == fs::file_type::regular) {
                 ++result.fileCount;
-                classifyFile(it->path(), atRoot, result);
+                classifyFile(it->path(), it->path().lexically_relative(root), result);
             } else {
                 ++result.skippedLinks;
             }

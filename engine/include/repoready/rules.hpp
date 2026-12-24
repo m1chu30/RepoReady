@@ -21,7 +21,7 @@ struct Rule {
 // All rules known to the engine.
 std::span<const Rule> allRules() noexcept;
 
-// Rules violated by the scanned repository.
+// One entry per finding. Paths may point into result, so keep it alive.
 std::vector<Rule> evaluate(const ScanResult& result);
 
 }  // namespace repoready
