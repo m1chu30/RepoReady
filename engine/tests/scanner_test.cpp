@@ -54,6 +54,15 @@ int main() {
     check(output.envFiles.contains("build/debug/.env"), "env file in build output");
     check(output.languages.at("C++") == 1, "build output not counted");
 
+    check(extended.analyzedReadme == "README.md" && !extended.hasInstallSection, "no sections");
+
+    std::ofstream(root / "README.md") << "# Test\n```\n# Installation\n```\n";
+    check(!repoready::scanRepository(root).hasInstallSection, "heading inside code ignored");
+
+    std::ofstream(root / "README.md") << "\xEF\xBB\xBF## Installation\r\n\r\nUsage\r\n-----\r\n";
+    const repoready::ScanResult sections = repoready::scanRepository(root);
+    check(sections.hasInstallSection && sections.hasUsageSection, "sections found");
+
     fs::remove(root / "README.md");
     std::ofstream(root / "readme.png") << "";
     check(!repoready::scanRepository(root).hasReadme, "image is not a README");

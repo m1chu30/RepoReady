@@ -22,6 +22,9 @@ struct ScanResult {
     bool hasLicense = false;
     bool hasContributing = false;
     bool hasSecurityPolicy = false;
+    bool hasInstallSection = false;
+    bool hasUsageSection = false;
+    std::string analyzedReadme;  // relative path, empty if no README was analyzed
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
     std::set<std::string> envFiles;  // relative UTF-8 paths
