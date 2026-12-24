@@ -14,7 +14,11 @@ int main() {
         R"({"schemaVersion":1,"engineVersion":"0.1.0","files":2,"directories":0,)"
         R"("skippedLinks":0,"unreadableEntries":0,"truncated":false,)"
         R"("hasReadme":true,"hasLicense":false,"languages":{"C++":2},)"
-        R"("buildSystems":["CMake","a\"b\\c\u000a"]})";
+        R"("buildSystems":["CMake","a\"b\\c\u000a"],)"
+        R"("findings":[{"ruleId":"DOC002","severity":"warning",)"
+        R"("description":"LICENSE is missing","path":"LICENSE",)"
+        R"("resolution":"Choose a license and add it to the repository root.",)"
+        R"("explanation":"Without a license, others have no clear permission to reuse the code."}]})";
 
     const std::string actual = repoready::toJson(result);
     if (actual != expected) {

@@ -3,6 +3,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "repoready/rules.hpp"
 #include "repoready/version.hpp"
 
 namespace repoready {
@@ -57,6 +58,17 @@ std::string toJson(const ScanResult& result) {
     separator = "";
     for (const auto& system : result.buildSystems) {
         out << separator << quote(system);
+        separator = ",";
+    }
+    out << "],\"findings\":[";
+    separator = "";
+    for (const Rule& rule : evaluate(result)) {
+        out << separator << "{\"ruleId\":" << quote(rule.id)
+            << ",\"severity\":" << quote(rule.severity)
+            << ",\"description\":" << quote(rule.description)
+            << ",\"path\":" << quote(rule.path)
+            << ",\"resolution\":" << quote(rule.resolution)
+            << ",\"explanation\":" << quote(rule.explanation) << '}';
         separator = ",";
     }
     out << "]}";

@@ -38,6 +38,8 @@ int main() {
     expectExit({"scan", ".", "--format", "xml"}, kExitUsageError, "unknown format");
     expectExit({"scan", ".", "--format"}, kExitUsageError, "missing format value");
 
+    expectExit({"rules"}, kExitSuccess, "rules");
+
     std::ostringstream out;
     std::ostringstream err;
     repoready::cli::run({"--version"}, out, err);
