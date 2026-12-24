@@ -47,6 +47,17 @@ int main() {
     check(!extended.hasSecurityPolicy, "nested security file ignored");
     check(extended.envFiles == std::set<std::string>{"src/.env"}, "env files");
 
+    fs::create_directories(root / "build" / "debug");
+    std::ofstream(root / "build" / "debug" / ".env") << "";
+    std::ofstream(root / "build" / "generated.cpp") << "";
+    const repoready::ScanResult output = repoready::scanRepository(root);
+    check(output.envFiles.contains("build/debug/.env"), "env file in build output");
+    check(output.languages.at("C++") == 1, "build output not counted");
+
+    fs::remove(root / "README.md");
+    std::ofstream(root / "readme.png") << "";
+    check(!repoready::scanRepository(root).hasReadme, "image is not a README");
+
     bool threw = false;
     try {
         repoready::scanRepository(root / "missing");

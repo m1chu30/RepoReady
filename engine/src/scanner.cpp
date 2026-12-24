@@ -25,8 +25,18 @@ std::string lowerName(const fs::path& path) {
 }
 
 bool isExcluded(const std::string& name) {
-    static const std::set<std::string> excluded{".git", "node_modules", "build", "out", "dist", ".vs"};
+    static const std::set<std::string> excluded{".git", "node_modules", ".vs"};
     return excluded.contains(name);
+}
+
+// Build output is not analyzed, but it is still searched for environment files.
+bool isOutputDirectory(const std::string& name) {
+    return name == "build" || name == "out" || name == "dist";
+}
+
+bool isDocument(const std::string& extension) {
+    static const std::set<std::string> extensions{"", ".md", ".markdown", ".rst", ".txt", ".adoc"};
+    return extensions.contains(extension);
 }
 
 bool isEnvFile(const std::string& name) {
@@ -50,7 +60,8 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
 
     const std::string name = lowerName(file.filename());
     const std::string extension = lowerName(file.extension());
-    const std::string stem = lowerName(file.stem());
+    // Only text documents count, so that readme.png is not treated as a README.
+    const std::string stem = isDocument(extension) ? lowerName(file.stem()) : std::string{};
     const std::string folder = lowerName(relative.parent_path());
 
     if (const auto it = languages.find(extension); it != languages.end()) {
@@ -85,12 +96,15 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
 
     ScanResult result;
     std::vector<fs::path> pending{root};
+    std::vector<fs::path> outputs;  // searched last, so they cannot use up the limit first
     std::size_t visited = 0;
     bool atRoot = true;
 
-    while (!pending.empty()) {
-        const fs::path directory = pending.back();
-        pending.pop_back();
+    while (!pending.empty() || !outputs.empty()) {
+        const bool envOnly = pending.empty();
+        std::vector<fs::path>& queue = envOnly ? outputs : pending;
+        const fs::path directory = queue.back();
+        queue.pop_back();
 
         fs::directory_iterator it(directory, error);
         if (error) {
@@ -111,9 +125,18 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
             if (error) {
                 ++result.unreadableEntries;
             } else if (type == fs::file_type::directory) {
-                if (!isExcluded(lowerName(it->path().filename()))) {
-                    ++result.directoryCount;
-                    pending.push_back(it->path());
+                const std::string name = lowerName(it->path().filename());
+                if (!isExcluded(name)) {
+                    if (envOnly || isOutputDirectory(name)) {
+                        outputs.push_back(it->path());
+                    } else {
+                        ++result.directoryCount;
+                        pending.push_back(it->path());
+                    }
+                }
+            } else if (type == fs::file_type::regular && envOnly) {
+                if (isEnvFile(lowerName(it->path().filename()))) {
+                    result.envFiles.insert(toUtf8(it->path().lexically_relative(root)));
                 }
             } else if (type == fs::file_type::regular) {
                 ++result.fileCount;
