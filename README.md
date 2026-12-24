@@ -43,8 +43,9 @@ ctest --preset windows-debug
 ## Safety
 
 Scanning is read-only and never executes code from the scanned repository.
-Symbolic links are not followed, and directories such as `.git`,
-`node_modules` and `build` are skipped.
+Symbolic links are not followed. The `.git`, `node_modules` and `.vs`
+directories are skipped. The `build`, `out` and `dist` directories are only
+searched for `.env` files.
 
 RepoReady is not a vulnerability scanner.
 
