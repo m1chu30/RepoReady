@@ -24,3 +24,11 @@ dl { margin: 0; }
 dl div { display: grid; grid-template-columns: 9rem 1fr; gap: 0.5rem; }
 dt { font-weight: 600; text-transform: capitalize; }
 dd { margin: 0; overflow-wrap: anywhere; }
+.filters { display: flex; flex-wrap: wrap; gap: 1rem; }
+.filters label { display: flex; align-items: center; gap: 0.5rem; }
+select { font: inherit; padding: 0.5rem; background: var(--paper); color: inherit; border: 1px solid var(--line); border-radius: 4px; }
+h3 { margin: 0.5rem 0; font-size: 1rem; }
+li p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.badge { border: 1px solid currentColor; border-radius: 4px; padding: 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; }
+.badge.warning, .badge.error { color: var(--alert); }
+.badge.info { color: var(--accent); }

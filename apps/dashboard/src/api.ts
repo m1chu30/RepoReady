@@ -1,10 +1,12 @@
+import type { Finding } from "./findings.ts";
+
 export interface Report {
   files: number;
   directories: number;
   truncated: boolean;
   languages: Record<string, number>;
   buildSystems: string[];
-  findings: Record<string, unknown>[];
+  findings: Finding[];
 }
 
 export async function scanRepository(path: string, send: typeof fetch = fetch): Promise<Report> {
