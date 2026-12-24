@@ -1,0 +1,53 @@
+# RepoReady
+
+Make every repository ready for its next contributor.
+
+RepoReady is a repository quality analyzer. It is in early development:
+the C++20 engine and the command-line interface work today. A browser
+dashboard and a desktop application are planned.
+
+## Installation
+
+RepoReady is currently built from source and tested on Windows.
+
+Requirements:
+
+- Visual Studio 2026 with the "Desktop development with C++" workload
+- CMake 4.2 or newer
+
+```powershell
+cmake --preset windows
+cmake --build --preset windows-debug
+ctest --preset windows-debug
+```
+
+## Usage
+
+```powershell
+.\build\windows\apps\cli\Debug\repoready.exe scan .
+.\build\windows\apps\cli\Debug\repoready.exe scan . --format json
+.\build\windows\apps\cli\Debug\repoready.exe rules
+.\build\windows\apps\cli\Debug\repoready.exe version
+```
+
+## Rules
+
+| ID     | Checks for                                   |
+|--------|----------------------------------------------|
+| DOC001 | Missing README                               |
+| DOC002 | Missing LICENSE                              |
+| DOC003 | Missing CONTRIBUTING (root, .github or docs) |
+| DOC004 | Missing SECURITY (root, .github or docs)     |
+| SEC001 | `.env` files (example templates are ignored) |
+
+## Safety
+
+Scanning is read-only and never executes code from the scanned repository.
+Symbolic links are not followed, and directories such as `.git`,
+`node_modules` and `build` are skipped.
+
+RepoReady is not a vulnerability scanner.
+
+## License
+
+[MIT](LICENSE)
