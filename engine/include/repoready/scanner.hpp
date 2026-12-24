@@ -1,0 +1,30 @@
+#pragma once
+
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+
+namespace repoready {
+
+struct ScanOptions {
+    std::size_t maxEntries = 100000;
+};
+
+struct ScanResult {
+    std::size_t fileCount = 0;
+    std::size_t directoryCount = 0;
+    std::size_t skippedLinks = 0;
+    std::size_t unreadableEntries = 0;
+    bool truncated = false;
+    bool hasReadme = false;
+    bool hasLicense = false;
+    std::map<std::string, std::size_t> languages;
+    std::set<std::string> buildSystems;
+};
+
+// Read-only scan. Throws std::invalid_argument if root is not a readable directory.
+ScanResult scanRepository(const std::filesystem::path& root, const ScanOptions& options = {});
+
+}  // namespace repoready

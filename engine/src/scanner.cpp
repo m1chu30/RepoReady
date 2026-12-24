@@ -1,0 +1,117 @@
+#include "repoready/scanner.hpp"
+
+#include <stdexcept>
+#include <system_error>
+#include <vector>
+
+namespace repoready {
+namespace {
+
+namespace fs = std::filesystem;
+
+std::string lowerName(const fs::path& path) {
+    const std::u8string utf8 = path.u8string();
+    std::string text(utf8.begin(), utf8.end());
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+    }
+    return text;
+}
+
+bool isExcluded(const std::string& name) {
+    static const std::set<std::string> excluded{".git", "node_modules", "build", "out", "dist", ".vs"};
+    return excluded.contains(name);
+}
+
+void classifyFile(const fs::path& file, bool atRoot, ScanResult& result) {
+    static const std::map<std::string, std::string> languages{
+        {".c", "C"},            {".h", "C/C++ header"}, {".cpp", "C++"},       {".cc", "C++"},
+        {".cxx", "C++"},        {".hpp", "C++"},        {".cs", "C#"},         {".js", "JavaScript"},
+        {".jsx", "JavaScript"}, {".ts", "TypeScript"},  {".tsx", "TypeScript"}, {".py", "Python"},
+        {".java", "Java"},      {".go", "Go"},          {".rs", "Rust"},       {".html", "HTML"},
+        {".css", "CSS"}};
+    static const std::map<std::string, std::string> buildFiles{
+        {"cmakelists.txt", "CMake"},    {"package.json", "npm"},              {"cargo.toml", "Cargo"},
+        {"go.mod", "Go modules"},       {"pom.xml", "Maven"},                 {"build.gradle", "Gradle"},
+        {"build.gradle.kts", "Gradle"}, {"pyproject.toml", "Python project"}, {"makefile", "Make"}};
+
+    const std::string name = lowerName(file.filename());
+    const std::string extension = lowerName(file.extension());
+
+    if (const auto it = languages.find(extension); it != languages.end()) {
+        ++result.languages[it->second];
+    }
+    if (const auto it = buildFiles.find(name); it != buildFiles.end()) {
+        result.buildSystems.insert(it->second);
+    }
+    if (extension == ".sln" || extension == ".slnx" || extension == ".vcxproj") {
+        result.buildSystems.insert("MSBuild");
+    }
+    if (atRoot) {
+        const std::string stem = lowerName(file.stem());
+        result.hasReadme = result.hasReadme || stem == "readme";
+        result.hasLicense = result.hasLicense || stem == "license";
+    }
+}
+
+}  // namespace
+
+ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
+    std::error_code error;
+    if (!fs::is_directory(root, error)) {
+        throw std::invalid_argument("path is not an accessible directory");
+    }
+
+    ScanResult result;
+    std::vector<fs::path> pending{root};
+    std::size_t visited = 0;
+    bool atRoot = true;
+
+    while (!pending.empty()) {
+        const fs::path directory = pending.back();
+        pending.pop_back();
+
+        fs::directory_iterator it(directory, error);
+        if (error) {
+            if (atRoot) {
+                throw std::invalid_argument("directory cannot be read");
+            }
+            ++result.unreadableEntries;
+            continue;
+        }
+
+        while (it != fs::directory_iterator{}) {
+            if (visited++ >= options.maxEntries) {
+                result.truncated = true;
+                return result;
+            }
+
+            const fs::file_type type = it->symlink_status(error).type();
+            if (error) {
+                ++result.unreadableEntries;
+            } else if (type == fs::file_type::directory) {
+                if (!isExcluded(lowerName(it->path().filename()))) {
+                    ++result.directoryCount;
+                    pending.push_back(it->path());
+                }
+            } else if (type == fs::file_type::regular) {
+                ++result.fileCount;
+                classifyFile(it->path(), atRoot, result);
+            } else {
+                ++result.skippedLinks;
+            }
+
+            it.increment(error);
+            if (error) {
+                ++result.unreadableEntries;
+                break;
+            }
+        }
+        atRoot = false;
+    }
+    return result;
+}
+
+}  // namespace repoready
