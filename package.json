@@ -1,0 +1,11 @@
+{
+  "name": "repoready",
+  "private": true,
+  "license": "MIT",
+  "workspaces": ["apps/server"],
+  "scripts": {
+    "start": "npm run start -w apps/server",
+    "test": "npm run test -w apps/server",
+    "typecheck": "npm run typecheck -w apps/server"
+  }
+}
