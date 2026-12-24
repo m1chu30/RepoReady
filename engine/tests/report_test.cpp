@@ -9,6 +9,7 @@ int main() {
     result.hasReadme = true;
     result.hasContributing = true;
     result.hasSecurityPolicy = true;
+    result.hasCodeOfConduct = true;
     result.languages["C++"] = 2;
     result.buildSystems = {"CMake", "a\"b\\c\n"};
 

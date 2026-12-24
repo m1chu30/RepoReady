@@ -5,7 +5,7 @@
 int main() {
     repoready::ScanResult empty;
     const int actual = repoready::score(repoready::evaluate(empty));
-    if (repoready::score({}) != 100 || actual != 70) {
+    if (repoready::score({}) != 100 || actual != 65) {
         std::cerr << "Unexpected score: " << actual << '\n';
         return 1;
     }

@@ -6,6 +6,7 @@ int main() {
     repoready::ScanResult result;
     result.hasContributing = true;
     result.hasSecurityPolicy = true;
+    result.hasCodeOfConduct = true;
     const bool bothMissing = repoready::evaluate(result).size() == 2;
 
     result.hasReadme = true;
@@ -26,7 +27,12 @@ int main() {
     const bool sectionFound = section.size() == 1 && section.front().id == "DOC005"
         && section.front().path == "README.rst";
 
-    if (!sectionFound || !bothMissing || !licenseOnly || !clean || !envFound) {
+    result.hasInstallSection = true;
+    result.brokenLinks = {"a.md", "b.md"};
+    const auto links = repoready::evaluate(result);
+    const bool linksFound = links.size() == 2 && links.back().id == "DOC008" && links.back().path == "b.md";
+
+    if (!linksFound || !sectionFound || !bothMissing || !licenseOnly || !clean || !envFound) {
         std::cerr << "Unexpected findings\n";
         return 1;
     }

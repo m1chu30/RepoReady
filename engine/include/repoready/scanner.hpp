@@ -22,12 +22,14 @@ struct ScanResult {
     bool hasLicense = false;
     bool hasContributing = false;
     bool hasSecurityPolicy = false;
+    bool hasCodeOfConduct = false;
     bool hasInstallSection = false;
     bool hasUsageSection = false;
     std::string analyzedReadme;  // relative path, empty if no README was analyzed
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
     std::set<std::string> envFiles;  // relative UTF-8 paths
+    std::set<std::string> brokenLinks;  // missing README link targets, relative UTF-8 paths
 };
 
 // Read-only scan. Throws std::invalid_argument if root is not a readable directory.

@@ -40,6 +40,8 @@ ctest --preset windows-debug
 | DOC004 | Missing SECURITY (root, .github or docs)     |
 | DOC005 | README without an installation section       |
 | DOC006 | README without a usage section               |
+| DOC007 | Missing CODE_OF_CONDUCT (root, .github, docs) |
+| DOC008 | README links to missing local files         |
 | SEC001 | `.env` files (example templates are ignored) |
 
 ## Safety

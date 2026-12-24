@@ -63,6 +63,17 @@ int main() {
     const repoready::ScanResult sections = repoready::scanRepository(root);
     check(sections.hasInstallSection && sections.hasUsageSection, "sections found");
 
+    std::ofstream(root / "README.md")
+        << "[ok](src/main.cpp) [root](/package.json) [web](https://example.com) [top](#top) [up](../x)\n"
+        << "[gone](docs/missing.md#part \"Title\") ![img](<no image.png>) `[code](code.md)`\n"
+        << "```\n[fenced](fenced.md)\n```\n"
+        << "[ref]: gone%20file.md\n";
+    std::ofstream(root / ".github" / "CODE_OF_CONDUCT.md") << "";
+    const repoready::ScanResult links = repoready::scanRepository(root);
+    check(links.brokenLinks == std::set<std::string>{"docs/missing.md", "gone file.md", "no image.png"},
+          "broken links");
+    check(links.hasCodeOfConduct, "code of conduct");
+
     fs::remove(root / "README.md");
     std::ofstream(root / "readme.png") << "";
     check(!repoready::scanRepository(root).hasReadme, "image is not a README");
