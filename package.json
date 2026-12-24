@@ -2,10 +2,11 @@
   "name": "repoready",
   "private": true,
   "license": "MIT",
-  "workspaces": ["apps/server"],
+  "workspaces": ["apps/server", "apps/dashboard"],
   "scripts": {
     "start": "npm run start -w apps/server",
-    "test": "npm run test -w apps/server",
-    "typecheck": "npm run typecheck -w apps/server"
+    "dashboard": "npm run dev -w apps/dashboard",
+    "test": "npm run test --workspaces",
+    "typecheck": "npm run typecheck --workspaces"
   }
 }
