@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <ostream>
 
+#include "repoready/report.hpp"
 #include "repoready/scanner.hpp"
 #include "repoready/version.hpp"
 
@@ -14,9 +15,9 @@ constexpr std::string_view kUsage =
     "Usage: repoready <command>\n"
     "\n"
     "Commands:\n"
-    "  scan <path>  Analyze repository structure (read-only)\n"
-    "  version      Show the RepoReady version\n"
-    "  help         Show this help\n";
+    "  scan <path> [--format text|json]  Analyze repository structure (read-only)\n"
+    "  version                           Show the RepoReady version\n"
+    "  help                              Show this help\n";
 
 void printResult(const ScanResult& result, std::ostream& out) {
     out << "Files: " << result.fileCount << '\n'
@@ -38,6 +39,27 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
 }
 
+int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
+    const bool hasFormat = args.size() == 4 && args[2] == "--format"
+        && (args[3] == "text" || args[3] == "json");
+    if (args.size() != 2 && !hasFormat) {
+        err << "Error: usage is 'repoready scan <path> [--format text|json]'.\n";
+        return kExitUsageError;
+    }
+    try {
+        const ScanResult result = scanRepository(std::filesystem::path(args[1]));
+        if (hasFormat && args[3] == "json") {
+            out << toJson(result) << '\n';
+        } else {
+            printResult(result, out);
+        }
+    } catch (const std::exception& exception) {
+        err << "Error: " << exception.what() << '\n';
+        return kExitUsageError;
+    }
+    return kExitSuccess;
+}
+
 }  // namespace
 
 int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
@@ -49,17 +71,7 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
     const std::string_view command = args.front();
 
     if (command == "scan") {
-        if (args.size() != 2) {
-            err << "Error: usage is 'repoready scan <path>'.\n";
-            return kExitUsageError;
-        }
-        try {
-            printResult(scanRepository(std::filesystem::path(args[1])), out);
-        } catch (const std::exception& exception) {
-            err << "Error: " << exception.what() << '\n';
-            return kExitUsageError;
-        }
-        return kExitSuccess;
+        return runScan(args, out, err);
     }
 
     const bool isHelp = command == "help" || command == "--help";

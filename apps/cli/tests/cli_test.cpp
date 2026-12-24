@@ -34,12 +34,22 @@ int main() {
     expectExit({"scan"}, kExitUsageError, "scan without path");
     expectExit({"scan", "."}, kExitSuccess, "scan current directory");
     expectExit({"scan", "missing-directory"}, kExitUsageError, "scan missing path");
+    expectExit({"scan", ".", "--format", "text"}, kExitSuccess, "text format");
+    expectExit({"scan", ".", "--format", "xml"}, kExitUsageError, "unknown format");
+    expectExit({"scan", ".", "--format"}, kExitUsageError, "missing format value");
 
     std::ostringstream out;
     std::ostringstream err;
     repoready::cli::run({"--version"}, out, err);
     if (out.str() != "RepoReady 0.1.0\n" || !err.str().empty()) {
         std::cerr << "--version: unexpected output\n";
+        ++failures;
+    }
+
+    std::ostringstream json;
+    repoready::cli::run({"scan", ".", "--format", "json"}, json, err);
+    if (!json.str().starts_with("{\"schemaVersion\":1,")) {
+        std::cerr << "--format json: unexpected output\n";
         ++failures;
     }
 
