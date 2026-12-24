@@ -2,6 +2,7 @@ import { StrictMode, useState, type SubmitEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { scanRepository, type Report } from "./api.ts";
 import { filterFindings } from "./findings.ts";
+import { toJson, toMarkdown } from "./export.ts";
 import "./styles.css";
 
 function App() {
@@ -44,6 +45,15 @@ function App() {
   );
 }
 
+function download(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function Results({ report }: { report: Report }) {
   const [severity, setSeverity] = useState("all");
   const [query, setQuery] = useState("");
@@ -54,6 +64,14 @@ function Results({ report }: { report: Report }) {
   return (
     <section aria-live="polite">
       <h2>{report.findings.length === 0 ? "No findings" : `Findings: ${report.findings.length}`}</h2>
+      <div className="exports">
+        <button type="button" onClick={() => download("repoready-report.json", "application/json", toJson(report))}>
+          Export JSON
+        </button>
+        <button type="button" onClick={() => download("repoready-report.md", "text/markdown", toMarkdown(report))}>
+          Export Markdown
+        </button>
+      </div>
       {report.truncated && <p role="alert">The scan hit its entry limit. Results are incomplete.</p>}
       {report.findings.length > 0 && (
         <div className="filters">
