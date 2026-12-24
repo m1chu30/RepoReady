@@ -23,6 +23,8 @@ struct ScanResult {
     bool hasContributing = false;
     bool hasSecurityPolicy = false;
     bool hasCodeOfConduct = false;
+    bool hasCi = false;
+    bool hasCiTests = false;
     bool hasInstallSection = false;
     bool hasUsageSection = false;
     std::string analyzedReadme;  // relative path, empty if no README was analyzed

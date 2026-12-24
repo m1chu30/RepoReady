@@ -32,7 +32,16 @@ int main() {
     const auto links = repoready::evaluate(result);
     const bool linksFound = links.size() == 2 && links.back().id == "DOC008" && links.back().path == "b.md";
 
-    if (!linksFound || !sectionFound || !bothMissing || !licenseOnly || !clean || !envFound) {
+    repoready::ScanResult code = result;
+    code.brokenLinks.clear();
+    code.buildSystems = {"CMake"};
+    const auto noCi = repoready::evaluate(code);
+    code.hasCi = true;
+    const auto noTests = repoready::evaluate(code);
+    const bool ciFound = noCi.size() == 1 && noCi.front().id == "CI001"
+        && noTests.size() == 1 && noTests.front().id == "CI002";
+
+    if (!ciFound || !linksFound || !sectionFound || !bothMissing || !licenseOnly || !clean || !envFound) {
         std::cerr << "Unexpected findings\n";
         return 1;
     }
