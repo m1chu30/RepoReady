@@ -38,6 +38,8 @@ ctest --preset windows-debug
 | DOC002 | Missing LICENSE                              |
 | DOC003 | Missing CONTRIBUTING (root, .github or docs) |
 | DOC004 | Missing SECURITY (root, .github or docs)     |
+| DOC005 | README without an installation section       |
+| DOC006 | README without a usage section               |
 | SEC001 | `.env` files (example templates are ignored) |
 
 ## Safety

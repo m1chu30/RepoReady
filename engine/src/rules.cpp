@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 5> kRules{{
+constexpr std::array<Rule, 7> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -22,6 +22,14 @@ constexpr std::array<Rule, 5> kRules{{
      "Explain how to report a vulnerability privately.",
      "Reporters need a safe channel other than a public issue.",
      [](const ScanResult& result) { return !result.hasSecurityPolicy; }},
+    {"DOC005", "info", "README has no installation section", "README.md",
+     "Add a heading such as Installation or Getting started.",
+     "Contributors need to know how to set up the project.",
+     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasInstallSection; }},
+    {"DOC006", "info", "README has no usage section", "README.md",
+     "Add a heading such as Usage or Examples.",
+     "Readers need to see how to use the project.",
+     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasUsageSection; }},
     {"SEC001", "warning", "Environment file found", ".env",
      "Check that the file is not committed and rotate any exposed secrets.",
      "Environment files often contain passwords or tokens.",
@@ -49,6 +57,12 @@ std::vector<Rule> evaluate(const ScanResult& result) {
     std::vector<Rule> findings;
     for (const Rule& rule : kRules) {
         if (!rule.isViolated(result)) {
+            continue;
+        }
+        if (rule.id == "DOC005" || rule.id == "DOC006") {
+            Rule finding = rule;
+            finding.path = result.analyzedReadme;
+            findings.push_back(finding);
             continue;
         }
         if (rule.id != "SEC001") {

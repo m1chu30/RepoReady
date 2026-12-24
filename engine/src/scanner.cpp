@@ -4,6 +4,8 @@
 #include <system_error>
 #include <vector>
 
+#include "readme.hpp"
+
 namespace repoready {
 namespace {
 
@@ -78,6 +80,11 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
     }
     if (folder.empty()) {
         result.hasReadme = result.hasReadme || stem == "readme";
+        // Plain text has no reliable heading syntax, so only markup formats are analyzed.
+        if (stem == "readme" && (extension == ".md" || extension == ".markdown" || extension == ".rst"
+                                 || extension == ".adoc")) {
+            analyzeReadme(file, toUtf8(relative), result);
+        }
         result.hasLicense = result.hasLicense || stem == "license";
     }
     if (folder.empty() || folder == ".github" || folder == "docs") {

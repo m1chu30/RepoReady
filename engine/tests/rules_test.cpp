@@ -19,7 +19,14 @@ int main() {
     const auto env = repoready::evaluate(result);
     const bool envFound = env.size() == 2 && env.back().path == "api/.env";
 
-    if (!bothMissing || !licenseOnly || !clean || !envFound) {
+    result.envFiles.clear();
+    result.analyzedReadme = "README.rst";
+    result.hasUsageSection = true;
+    const auto section = repoready::evaluate(result);
+    const bool sectionFound = section.size() == 1 && section.front().id == "DOC005"
+        && section.front().path == "README.rst";
+
+    if (!sectionFound || !bothMissing || !licenseOnly || !clean || !envFound) {
         std::cerr << "Unexpected findings\n";
         return 1;
     }
