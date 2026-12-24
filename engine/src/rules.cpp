@@ -34,6 +34,17 @@ std::span<const Rule> allRules() noexcept {
     return kRules;
 }
 
+int score(const std::vector<Rule>& findings) noexcept {
+    int value = 100;
+    for (const Rule& rule : findings) {
+        value -= rule.severity == "error" ? 20 : rule.severity == "warning" ? 10 : 5;
+        if (value <= 0) {
+            return 0;
+        }
+    }
+    return value;
+}
+
 std::vector<Rule> evaluate(const ScanResult& result) {
     std::vector<Rule> findings;
     for (const Rule& rule : kRules) {

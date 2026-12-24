@@ -1,6 +1,7 @@
 import type { Finding } from "./findings.ts";
 
 export interface Report {
+  score?: number;
   files: number;
   directories: number;
   truncated: boolean;

@@ -46,6 +46,7 @@ std::string toJson(const ScanResult& result) {
         << ",\"truncated\":" << boolean(result.truncated)
         << ",\"hasReadme\":" << boolean(result.hasReadme)
         << ",\"hasLicense\":" << boolean(result.hasLicense)
+        << ",\"score\":" << score(evaluate(result))
         << ",\"languages\":{";
 
     const char* separator = "";

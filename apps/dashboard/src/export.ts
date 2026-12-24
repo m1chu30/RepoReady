@@ -14,6 +14,7 @@ export function toMarkdown(report: Report): string {
     "",
     `- Files: ${report.files}`,
     `- Directories: ${report.directories}`,
+    ...(report.score === undefined ? [] : [`- Score: ${report.score}/100`]),
     `- Languages: ${languages.join(", ") || "None detected"}`,
     `- Build systems: ${report.buildSystems.join(", ") || "None detected"}`,
     "",

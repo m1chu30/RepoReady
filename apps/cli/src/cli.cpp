@@ -36,6 +36,7 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
     out << "README: " << (result.hasReadme ? "found" : "missing") << '\n'
         << "LICENSE: " << (result.hasLicense ? "found" : "missing") << '\n';
+    out << "Score: " << score(evaluate(result)) << "/100\n";
     out << "Findings:\n";
     for (const Rule& rule : evaluate(result)) {
         out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'

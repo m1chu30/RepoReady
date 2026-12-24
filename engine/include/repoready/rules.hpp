@@ -24,4 +24,7 @@ std::span<const Rule> allRules() noexcept;
 // One entry per finding. Paths may point into result, so keep it alive.
 std::vector<Rule> evaluate(const ScanResult& result);
 
+// 100 minus a penalty per finding (error 20, warning 10, info 5), never below 0.
+int score(const std::vector<Rule>& findings) noexcept;
+
 }  // namespace repoready

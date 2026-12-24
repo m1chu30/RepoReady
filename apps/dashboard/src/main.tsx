@@ -72,6 +72,7 @@ function Results({ report }: { report: Report }) {
           Export Markdown
         </button>
       </div>
+      {report.score !== undefined && <p><strong>Quality score: {report.score}/100</strong></p>}
       {report.truncated && <p role="alert">The scan hit its entry limit. Results are incomplete.</p>}
       {report.findings.length > 0 && (
         <div className="filters">

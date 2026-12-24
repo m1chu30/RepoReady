@@ -5,7 +5,7 @@ target_compile_definitions(repoready_engine PRIVATE REPOREADY_VERSION="${PROJECT
 target_link_libraries(repoready_engine PRIVATE repoready_options)
 
 if(BUILD_TESTING)
-    foreach(name version scanner report rules)
+    foreach(name version scanner report rules score)
         add_executable(repoready_${name}_tests tests/${name}_test.cpp)
         target_link_libraries(repoready_${name}_tests PRIVATE repoready_engine repoready_options)
         add_test(NAME engine.${name} COMMAND repoready_${name}_tests)
