@@ -33,6 +33,9 @@ ctest --preset windows-debug
 Use `--fail-on error`, `warning` or `info` to exit with code 1 when a finding
 of that severity or higher exists. This is useful in CI.
 
+Reports can be exported with `--format json`, `markdown` or `html`. Add
+`--output <file>` to save one; existing files are never overwritten.
+
 ## Rules
 
 | ID     | Checks for                                   |

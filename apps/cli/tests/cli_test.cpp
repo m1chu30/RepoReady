@@ -54,6 +54,14 @@ int main() {
     expectExit({"scan", path, "--fail-on", "info", "--format", "json"}, kExitFindings, "both options");
     expectExit({"scan", path, "--fail-on", "low"}, kExitUsageError, "unknown severity");
     expectExit({"scan", path, "--format", "json", "--format", "json"}, kExitUsageError, "repeated option");
+    expectExit({"scan", path, "--format", "markdown"}, kExitSuccess, "markdown");
+    const std::string report = (empty / "report.html").string();
+    expectExit({"scan", path, "--format", "html", "--output", report}, kExitSuccess, "output file");
+    expectExit({"scan", path, "--output", report}, kExitUsageError, "no overwrite");
+    if (!std::filesystem::exists(report) || std::filesystem::file_size(report) == 0) {
+        std::cerr << "--output: report not written\n";
+        ++failures;
+    }
     std::filesystem::remove_all(empty);
 
     std::ostringstream out;

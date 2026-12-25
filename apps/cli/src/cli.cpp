@@ -2,8 +2,10 @@
 
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <ostream>
 
+#include "repoready/export.hpp"
 #include "repoready/report.hpp"
 #include "repoready/rules.hpp"
 #include "repoready/scanner.hpp"
@@ -22,7 +24,8 @@ constexpr std::string_view kUsage =
     "  help                   Show this help\n"
     "\n"
     "Scan options:\n"
-    "  --format text|json             Output format (default: text)\n"
+    "  --format text|json|markdown|html  Output format (default: text)\n"
+    "  --output <file>                Write the report to a new file\n"
     "  --fail-on error|warning|info   Exit with code 1 on findings of this severity or higher\n";
 
 void printResult(const ScanResult& result, std::ostream& out) {
@@ -63,11 +66,15 @@ int severityRank(std::string_view severity) {
 
 int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
     std::string_view format;
+    std::string_view output;
     int failOn = 0;
     bool valid = args.size() >= 2 && args.size() % 2 == 0;
     for (std::size_t i = 2; valid && i < args.size(); i += 2) {
-        if (args[i] == "--format" && format.empty() && (args[i + 1] == "text" || args[i + 1] == "json")) {
+        if (args[i] == "--format" && format.empty() && (args[i + 1] == "text" || args[i + 1] == "json"
+                                                        || args[i + 1] == "markdown" || args[i + 1] == "html")) {
             format = args[i + 1];
+        } else if (args[i] == "--output" && output.empty() && !args[i + 1].empty()) {
+            output = args[i + 1];
         } else if (args[i] == "--fail-on" && failOn == 0 && severityRank(args[i + 1]) > 0) {
             failOn = severityRank(args[i + 1]);
         } else {
@@ -75,15 +82,39 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         }
     }
     if (!valid) {
-        err << "Error: usage is 'repoready scan <path> [--format text|json] [--fail-on error|warning|info]'.\n";
+        err << "Error: usage is 'repoready scan <path> [--format text|json|markdown|html] [--output <file>] [--fail-on error|warning|info]'.\n";
         return kExitUsageError;
     }
     try {
         const ScanResult result = scanRepository(std::filesystem::path(args[1]));
+        std::ofstream file;
+        if (!output.empty()) {
+            const std::filesystem::path target(output);
+            // Existing files and links are never overwritten.
+            std::error_code error;
+            if (std::filesystem::symlink_status(target, error).type() != std::filesystem::file_type::not_found) {
+                err << "Error: output file already exists or cannot be checked.\n";
+                return kExitUsageError;
+            }
+            file.open(target, std::ios::binary);
+            if (!file) {
+                err << "Error: cannot create the output file.\n";
+                return kExitUsageError;
+            }
+        }
+        std::ostream& report = output.empty() ? out : file;
         if (format == "json") {
-            out << toJson(result) << '\n';
+            report << toJson(result) << '\n';
+        } else if (format == "markdown") {
+            report << toMarkdown(result);
+        } else if (format == "html") {
+            report << toHtml(result);
         } else {
-            printResult(result, out);
+            printResult(result, report);
+        }
+        if (!report.flush()) {
+            err << "Error: cannot write the report.\n";
+            return kExitUsageError;
         }
         if (failOn > 0) {
             for (const Rule& finding : evaluate(result)) {

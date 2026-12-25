@@ -13,6 +13,9 @@ clients display results and never re-implement rules or scoring.
 | 1         | `--fail-on` was given and a finding reached that severity       |
 | 2         | Invalid arguments or the scan failed (message is on stderr)    |
 
+`--format markdown` and `html` produce reports for people; their layout is not
+part of the contract. `--output <file>` writes to a new file instead of stdout.
+
 ## Report (schemaVersion 1)
 
 | Field               | Type    | Notes                                            |
