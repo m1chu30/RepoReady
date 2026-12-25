@@ -60,6 +60,10 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
 }
 
+std::filesystem::path pathFromUtf8(std::string_view text) {
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
 // Higher is more severe. Zero means the text is not a severity.
 int severityRank(std::string_view severity) {
     if (severity == "error") return 3;
@@ -99,10 +103,10 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         return kExitUsageError;
     }
     try {
-        const ScanResult result = scanRepository(std::filesystem::path(args[1]), options);
+        const ScanResult result = scanRepository(pathFromUtf8(args[1]), options);
         std::ofstream file;
         if (!output.empty()) {
-            const std::filesystem::path target(output);
+            const std::filesystem::path target = pathFromUtf8(output);
             // Existing files and links are never overwritten.
             std::error_code error;
             if (std::filesystem::symlink_status(target, error).type() != std::filesystem::file_type::not_found) {
