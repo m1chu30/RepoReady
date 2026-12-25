@@ -13,6 +13,11 @@ namespace {
 
 int failures = 0;
 
+std::string utf8(const std::filesystem::path& path) {
+    const std::u8string text = path.u8string();
+    return std::string(text.begin(), text.end());
+}
+
 void expectExit(const std::vector<std::string_view>& args, int expected, std::string_view name) {
     std::ostringstream out;
     std::ostringstream err;
@@ -47,7 +52,7 @@ int main() {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto empty = std::filesystem::temp_directory_path() / ("repoready_cli_" + std::to_string(stamp));
     std::filesystem::create_directories(empty);
-    const std::string path = empty.string();
+    const std::string path = utf8(empty);
     using repoready::cli::kExitFindings;
     expectExit({"scan", path}, kExitSuccess, "findings without --fail-on");
     expectExit({"scan", path, "--fail-on", "error"}, kExitSuccess, "no errors");
@@ -56,7 +61,7 @@ int main() {
     expectExit({"scan", path, "--fail-on", "low"}, kExitUsageError, "unknown severity");
     expectExit({"scan", path, "--format", "json", "--format", "json"}, kExitUsageError, "repeated option");
     expectExit({"scan", path, "--format", "markdown"}, kExitSuccess, "markdown");
-    const std::string report = (empty / "report.html").string();
+    const std::string report = utf8(empty / "report.html");
     expectExit({"scan", path, "--format", "html", "--output", report}, kExitSuccess, "output file");
     expectExit({"scan", path, "--output", report}, kExitUsageError, "no overwrite");
     if (!std::filesystem::exists(report) || std::filesystem::file_size(report) == 0) {
@@ -67,6 +72,15 @@ int main() {
     expectExit({"scan", path, "--fail-on", "warning"}, kExitSuccess, "disabled rules");
     expectExit({"scan", path, "--no-config", "--fail-on", "warning"}, kExitFindings, "--no-config");
     std::filesystem::remove_all(empty);
+
+    // Characters outside the Windows ANSI code page must work: Polish and Cyrillic letters.
+    const auto unicode = std::filesystem::temp_directory_path()
+        / std::filesystem::path(u8"repoready_\u017c\u00f3\u0142\u0107_\u043f");
+    std::filesystem::create_directories(unicode);
+    const std::string unicodePath = utf8(unicode);
+    const std::string unicodeReport = utf8(unicode / std::filesystem::path(u8"raport_\u0105.json"));
+    expectExit({"scan", unicodePath, "--format", "json", "--output", unicodeReport}, kExitSuccess, "unicode paths");
+    std::filesystem::remove_all(unicode);
 
     std::ostringstream out;
     std::ostringstream err;
