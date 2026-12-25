@@ -1,3 +1,5 @@
+#include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -39,6 +41,20 @@ int main() {
     expectExit({"scan", ".", "--format"}, kExitUsageError, "missing format value");
 
     expectExit({"rules"}, kExitSuccess, "rules");
+
+    // An empty directory has warnings and notes, but no errors.
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto empty = std::filesystem::temp_directory_path() / ("repoready_cli_" + std::to_string(stamp));
+    std::filesystem::create_directories(empty);
+    const std::string path = empty.string();
+    using repoready::cli::kExitFindings;
+    expectExit({"scan", path}, kExitSuccess, "findings without --fail-on");
+    expectExit({"scan", path, "--fail-on", "error"}, kExitSuccess, "no errors");
+    expectExit({"scan", path, "--fail-on", "warning"}, kExitFindings, "warnings");
+    expectExit({"scan", path, "--fail-on", "info", "--format", "json"}, kExitFindings, "both options");
+    expectExit({"scan", path, "--fail-on", "low"}, kExitUsageError, "unknown severity");
+    expectExit({"scan", path, "--format", "json", "--format", "json"}, kExitUsageError, "repeated option");
+    std::filesystem::remove_all(empty);
 
     std::ostringstream out;
     std::ostringstream err;
