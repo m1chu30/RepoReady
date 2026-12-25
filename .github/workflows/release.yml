@@ -1,0 +1,26 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        run: |
+          $version = .\build\apps\cli\Release\repoready.exe version
+          if ($version -ne "RepoReady $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Tag does not match $version" }
+          Compress-Archive -Path build\apps\cli\Release\repoready.exe, LICENSE, README.md -DestinationPath "repoready-$env:GITHUB_REF_NAME-windows-x64.zip"
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME (Get-Item repoready-*.zip).FullName --draft --generate-notes --verify-tag
