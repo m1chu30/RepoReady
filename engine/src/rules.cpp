@@ -74,7 +74,7 @@ int score(const std::vector<Rule>& findings) noexcept {
 std::vector<Rule> evaluate(const ScanResult& result) {
     std::vector<Rule> findings;
     for (const Rule& rule : kRules) {
-        if (!rule.isViolated(result)) {
+        if (result.disabledRules.contains(std::string(rule.id)) || !rule.isViolated(result)) {
             continue;
         }
         Rule finding = rule;

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ci.hpp"
+#include "config.hpp"
 #include "readme.hpp"
 
 namespace repoready {
@@ -105,6 +106,9 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
     }
 
     ScanResult result;
+    if (options.useConfig) {
+        result.disabledRules = loadDisabledRules(root);
+    }
     std::vector<fs::path> pending{root};
     std::vector<fs::path> outputs;  // searched last, so they cannot use up the limit first
     std::size_t visited = 0;

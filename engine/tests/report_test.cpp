@@ -23,7 +23,7 @@ int main() {
         R"("findings":[{"ruleId":"DOC002","severity":"warning",)"
         R"("description":"LICENSE is missing","path":"LICENSE",)"
         R"("resolution":"Choose a license and add it to the repository root.",)"
-        R"("explanation":"Without a license, others have no clear permission to reuse the code."}]})";
+        R"("explanation":"Without a license, others have no clear permission to reuse the code."}],"disabledRules":[]})";
 
     const std::string actual = repoready::toJson(result);
     if (actual != expected) {

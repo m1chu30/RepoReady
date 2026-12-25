@@ -26,6 +26,7 @@ constexpr std::string_view kUsage =
     "Scan options:\n"
     "  --format text|json|markdown|html  Output format (default: text)\n"
     "  --output <file>                Write the report to a new file\n"
+    "  --no-config                    Ignore the .repoready file\n"
     "  --fail-on error|warning|info   Exit with code 1 on findings of this severity or higher\n";
 
 void printResult(const ScanResult& result, std::ostream& out) {
@@ -45,6 +46,9 @@ void printResult(const ScanResult& result, std::ostream& out) {
         << "LICENSE: " << (result.hasLicense ? "found" : "missing") << '\n';
     const std::vector<Rule> findings = evaluate(result);
     out << "Score: " << score(findings) << "/100\n";
+    for (const std::string& id : result.disabledRules) {
+        out << "Disabled by .repoready: " << id << '\n';
+    }
     out << "Findings:\n";
     for (const Rule& rule : findings) {
         out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'
@@ -68,25 +72,34 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
     std::string_view format;
     std::string_view output;
     int failOn = 0;
-    bool valid = args.size() >= 2 && args.size() % 2 == 0;
-    for (std::size_t i = 2; valid && i < args.size(); i += 2) {
-        if (args[i] == "--format" && format.empty() && (args[i + 1] == "text" || args[i + 1] == "json"
-                                                        || args[i + 1] == "markdown" || args[i + 1] == "html")) {
-            format = args[i + 1];
-        } else if (args[i] == "--output" && output.empty() && !args[i + 1].empty()) {
-            output = args[i + 1];
-        } else if (args[i] == "--fail-on" && failOn == 0 && severityRank(args[i + 1]) > 0) {
-            failOn = severityRank(args[i + 1]);
+    ScanOptions options;
+    std::vector<std::string_view> pairs;  // options that take a value
+    for (std::size_t i = 2; i < args.size(); ++i) {
+        if (args[i] == "--no-config") {
+            options.useConfig = false;
+        } else {
+            pairs.push_back(args[i]);
+        }
+    }
+    bool valid = args.size() >= 2 && pairs.size() % 2 == 0;
+    for (std::size_t i = 0; valid && i < pairs.size(); i += 2) {
+        if (pairs[i] == "--format" && format.empty() && (pairs[i + 1] == "text" || pairs[i + 1] == "json"
+                                                        || pairs[i + 1] == "markdown" || pairs[i + 1] == "html")) {
+            format = pairs[i + 1];
+        } else if (pairs[i] == "--output" && output.empty() && !pairs[i + 1].empty()) {
+            output = pairs[i + 1];
+        } else if (pairs[i] == "--fail-on" && failOn == 0 && severityRank(pairs[i + 1]) > 0) {
+            failOn = severityRank(pairs[i + 1]);
         } else {
             valid = false;
         }
     }
     if (!valid) {
-        err << "Error: usage is 'repoready scan <path> [--format text|json|markdown|html] [--output <file>] [--fail-on error|warning|info]'.\n";
+        err << "Error: usage is 'repoready scan <path> [--format text|json|markdown|html] [--output <file>] [--fail-on error|warning|info] [--no-config]'.\n";
         return kExitUsageError;
     }
     try {
-        const ScanResult result = scanRepository(std::filesystem::path(args[1]));
+        const ScanResult result = scanRepository(std::filesystem::path(args[1]), options);
         std::ofstream file;
         if (!output.empty()) {
             const std::filesystem::path target(output);

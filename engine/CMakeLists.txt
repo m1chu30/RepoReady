@@ -1,4 +1,4 @@
-add_library(repoready_engine STATIC src/version.cpp src/scanner.cpp src/report.cpp src/rules.cpp src/readme.cpp src/ci.cpp src/export.cpp)
+add_library(repoready_engine STATIC src/version.cpp src/scanner.cpp src/report.cpp src/rules.cpp src/readme.cpp src/ci.cpp src/export.cpp src/config.cpp)
 
 target_include_directories(repoready_engine PUBLIC include)
 target_compile_definitions(repoready_engine PRIVATE REPOREADY_VERSION="${PROJECT_VERSION}")

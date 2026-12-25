@@ -10,6 +10,7 @@ namespace repoready {
 
 struct ScanOptions {
     std::size_t maxEntries = 100000;
+    bool useConfig = true;  // read .repoready from the repository root
 };
 
 struct ScanResult {
@@ -30,6 +31,7 @@ struct ScanResult {
     std::string analyzedReadme;  // relative path, empty if no README was analyzed
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
+    std::set<std::string> disabledRules;
     std::set<std::string> envFiles;  // relative UTF-8 paths
     std::set<std::string> brokenLinks;  // missing README link targets, relative UTF-8 paths
 };

@@ -1,5 +1,6 @@
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -62,6 +63,9 @@ int main() {
         std::cerr << "--output: report not written\n";
         ++failures;
     }
+    std::ofstream(empty / ".repoready") << "disable = DOC001, DOC002\n";
+    expectExit({"scan", path, "--fail-on", "warning"}, kExitSuccess, "disabled rules");
+    expectExit({"scan", path, "--no-config", "--fail-on", "warning"}, kExitFindings, "--no-config");
     std::filesystem::remove_all(empty);
 
     std::ostringstream out;

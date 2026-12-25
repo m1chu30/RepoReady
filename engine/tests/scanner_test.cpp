@@ -86,6 +86,19 @@ int main() {
     std::ofstream(root / "readme.png") << "";
     check(!repoready::scanRepository(root).hasReadme, "image is not a README");
 
+    std::ofstream(root / ".repoready") << "# comment\ndisable = DOC002, DOC003\n";
+    check(repoready::scanRepository(root).disabledRules == std::set<std::string>{"DOC002", "DOC003"}, "config");
+    check(repoready::scanRepository(root, {.useConfig = false}).disabledRules.empty(), "config ignored");
+    std::ofstream(root / ".repoready") << "disable = NOPE\n";
+    bool rejected = false;
+    try {
+        repoready::scanRepository(root);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected, "unknown rule rejected");
+    fs::remove(root / ".repoready");
+
     bool threw = false;
     try {
         repoready::scanRepository(root / "missing");

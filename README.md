@@ -61,6 +61,17 @@ searched for `.env` files.
 
 RepoReady is not a vulnerability scanner.
 
+## Configuration
+
+Add a `.repoready` file to the repository root to disable rules:
+
+```text
+# one or more rule IDs, separated by commas
+disable = DOC006, DOC007
+```
+
+Reports list the disabled rules. Use `--no-config` to ignore the file.
+
 ## License
 
 [MIT](LICENSE)

@@ -33,6 +33,7 @@ part of the contract. `--output <file>` writes to a new file instead of stdout.
 | `languages`         | object  | Language name to file count                      |
 | `buildSystems`      | array   | Sorted strings                                   |
 | `findings`          | array   | See below                                        |
+| `disabledRules`     | array   | Rule IDs disabled by `.repoready`, sorted        |
 
 Each finding has these string fields: `ruleId`, `severity`, `description`,
 `path`, `resolution`, `explanation`.
