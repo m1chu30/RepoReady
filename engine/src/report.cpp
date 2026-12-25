@@ -72,6 +72,12 @@ std::string toJson(const ScanResult& result) {
             << ",\"explanation\":" << quote(rule.explanation) << '}';
         separator = ",";
     }
+    out << "],\"disabledRules\":[";
+    separator = "";
+    for (const std::string& id : result.disabledRules) {
+        out << separator << quote(id);
+        separator = ",";
+    }
     out << "]}";
     return out.str();
 }

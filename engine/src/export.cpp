@@ -57,6 +57,9 @@ std::string toMarkdown(const ScanResult& result) {
     if (result.truncated) {
         out += "\n**Warning:** entry limit reached, results are incomplete.\n";
     }
+    for (const std::string& id : result.disabledRules) {
+        out += "- Disabled rule: " + escapeMarkdown(id) + "\n";
+    }
     out += "\n## Findings (" + std::to_string(findings.size()) + ")\n";
     for (const Rule& finding : findings) {
         out += "\n### " + std::string(finding.id) + " (" + std::string(finding.severity) + "): "
@@ -98,6 +101,9 @@ code { overflow-wrap: anywhere; }
     }
     for (const std::string& system : result.buildSystems) {
         out += "<li>Build system: " + escapeHtml(system) + "</li>\n";
+    }
+    for (const std::string& id : result.disabledRules) {
+        out += "<li>Disabled rule: " + escapeHtml(id) + "</li>\n";
     }
     out += "</ul>\n";
     if (result.truncated) {
