@@ -16,10 +16,14 @@ constexpr std::string_view kUsage =
     "Usage: repoready <command>\n"
     "\n"
     "Commands:\n"
-    "  scan <path> [--format text|json]  Analyze repository structure (read-only)\n"
-    "  rules                             List analysis rules\n"
-    "  version                           Show the RepoReady version\n"
-    "  help                              Show this help\n";
+    "  scan <path> [options]  Analyze a repository (read-only)\n"
+    "  rules                  List analysis rules\n"
+    "  version                Show the RepoReady version\n"
+    "  help                   Show this help\n"
+    "\n"
+    "Scan options:\n"
+    "  --format text|json             Output format (default: text)\n"
+    "  --fail-on error|warning|info   Exit with code 1 on findings of this severity or higher\n";
 
 void printResult(const ScanResult& result, std::ostream& out) {
     out << "Files: " << result.fileCount << '\n'
@@ -36,9 +40,10 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
     out << "README: " << (result.hasReadme ? "found" : "missing") << '\n'
         << "LICENSE: " << (result.hasLicense ? "found" : "missing") << '\n';
-    out << "Score: " << score(evaluate(result)) << "/100\n";
+    const std::vector<Rule> findings = evaluate(result);
+    out << "Score: " << score(findings) << "/100\n";
     out << "Findings:\n";
-    for (const Rule& rule : evaluate(result)) {
+    for (const Rule& rule : findings) {
         out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'
             << "    Path: " << rule.path << '\n'
             << "    Fix: " << rule.resolution << '\n';
@@ -48,19 +53,44 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
 }
 
+// Higher is more severe. Zero means the text is not a severity.
+int severityRank(std::string_view severity) {
+    if (severity == "error") return 3;
+    if (severity == "warning") return 2;
+    if (severity == "info") return 1;
+    return 0;
+}
+
 int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
-    const bool hasFormat = args.size() == 4 && args[2] == "--format"
-        && (args[3] == "text" || args[3] == "json");
-    if (args.size() != 2 && !hasFormat) {
-        err << "Error: usage is 'repoready scan <path> [--format text|json]'.\n";
+    std::string_view format;
+    int failOn = 0;
+    bool valid = args.size() >= 2 && args.size() % 2 == 0;
+    for (std::size_t i = 2; valid && i < args.size(); i += 2) {
+        if (args[i] == "--format" && format.empty() && (args[i + 1] == "text" || args[i + 1] == "json")) {
+            format = args[i + 1];
+        } else if (args[i] == "--fail-on" && failOn == 0 && severityRank(args[i + 1]) > 0) {
+            failOn = severityRank(args[i + 1]);
+        } else {
+            valid = false;
+        }
+    }
+    if (!valid) {
+        err << "Error: usage is 'repoready scan <path> [--format text|json] [--fail-on error|warning|info]'.\n";
         return kExitUsageError;
     }
     try {
         const ScanResult result = scanRepository(std::filesystem::path(args[1]));
-        if (hasFormat && args[3] == "json") {
+        if (format == "json") {
             out << toJson(result) << '\n';
         } else {
             printResult(result, out);
+        }
+        if (failOn > 0) {
+            for (const Rule& finding : evaluate(result)) {
+                if (severityRank(finding.severity) >= failOn) {
+                    return kExitFindings;
+                }
+            }
         }
     } catch (const std::exception& exception) {
         err << "Error: " << exception.what() << '\n';

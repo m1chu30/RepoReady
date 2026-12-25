@@ -10,6 +10,7 @@ clients display results and never re-implement rules or scoring.
 | Exit code | Meaning                                                        |
 |-----------|----------------------------------------------------------------|
 | 0         | Scan completed, with or without findings                       |
+| 1         | `--fail-on` was given and a finding reached that severity       |
 | 2         | Invalid arguments or the scan failed (message is on stderr)    |
 
 ## Report (schemaVersion 1)

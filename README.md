@@ -3,8 +3,8 @@
 Make every repository ready for its next contributor.
 
 RepoReady is a repository quality analyzer. It is in early development:
-the C++20 engine and the command-line interface work today. A browser
-dashboard and a desktop application are planned.
+the C++20 engine, the command-line interface and a local browser dashboard
+work today. A desktop application is planned.
 
 ## Installation
 
@@ -29,6 +29,9 @@ ctest --preset windows-debug
 .\build\windows\apps\cli\Debug\repoready.exe rules
 .\build\windows\apps\cli\Debug\repoready.exe version
 ```
+
+Use `--fail-on error`, `warning` or `info` to exit with code 1 when a finding
+of that severity or higher exists. This is useful in CI.
 
 ## Rules
 
