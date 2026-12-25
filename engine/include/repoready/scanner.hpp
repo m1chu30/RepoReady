@@ -32,7 +32,9 @@ struct ScanResult {
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
     std::set<std::string> disabledRules;
-    std::set<std::string> envFiles;  // relative UTF-8 paths
+    std::set<std::string> envFiles;  // relative UTF-8 paths, Git status unknown
+    std::set<std::string> trackedEnvFiles;
+    std::set<std::string> untrackedEnvFiles;
     std::set<std::string> brokenLinks;  // missing README link targets, relative UTF-8 paths
 };
 

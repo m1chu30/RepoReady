@@ -99,6 +99,22 @@ int main() {
     check(rejected, "unknown rule rejected");
     fs::remove(root / ".repoready");
 
+    // A minimal version 2 Git index that tracks build/debug/.env.
+    const std::string tracked = "build/debug/.env";
+    std::string index("DIRC\0\0\0\2\0\0\0\1", 12);
+    std::string entry(62, '\0');
+    entry += tracked;
+    entry.resize((entry.size() + 8) / 8 * 8, '\0');
+    index += entry + std::string(20, '\0');
+    fs::create_directories(root / ".git");
+    std::ofstream(root / ".git" / "index", std::ios::binary) << index;
+    std::ofstream(root / ".env") << "";
+    const repoready::ScanResult git = repoready::scanRepository(root);
+    check(git.trackedEnvFiles == std::set<std::string>{tracked}, "tracked env file");
+    check(git.untrackedEnvFiles == std::set<std::string>{".env", "src/.env"} && git.envFiles.empty(), "untracked env file");
+    std::ofstream(root / ".git" / "index", std::ios::binary) << "broken";
+    check(repoready::scanRepository(root).envFiles.size() == 3, "unreadable index");
+
     bool threw = false;
     try {
         repoready::scanRepository(root / "missing");

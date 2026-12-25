@@ -38,11 +38,11 @@ part of the contract. `--output <file>` writes to a new file instead of stdout.
 Each finding has these string fields: `ruleId`, `severity`, `description`,
 `path`, `resolution`, `explanation`.
 
-- `severity` is `error`, `warning` or `info`. No current rule uses `error`.
+- `severity` is `error`, `warning` or `info`. Only `SEC002` uses `error`.
 - `path` is relative to the repository root and uses `/`. For a missing file
   it is the suggested file name. For `DOC008` it is the missing link target.
-- The pair (`ruleId`, `path`) identifies a finding. `SEC001` is reported once
-  per file.
+- The pair (`ruleId`, `path`) identifies a finding. `SEC001` to `SEC003` are reported
+  once per file. `SEC001` means the Git status could not be determined.
 - When `truncated` is true, "missing file" findings may be wrong.
 
 ## Compatibility

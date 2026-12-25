@@ -6,6 +6,7 @@
 
 #include "ci.hpp"
 #include "config.hpp"
+#include "gitindex.hpp"
 #include "readme.hpp"
 
 namespace repoready {
@@ -166,6 +167,15 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
             }
         }
         atRoot = false;
+    }
+
+    if (!result.envFiles.empty()) {
+        if (const auto tracked = findTracked(root, result.envFiles)) {
+            for (const std::string& path : result.envFiles) {
+                (tracked->contains(path) ? result.trackedEnvFiles : result.untrackedEnvFiles).insert(path);
+            }
+            result.envFiles.clear();
+        }
     }
     return result;
 }

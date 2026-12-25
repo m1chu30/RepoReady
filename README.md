@@ -50,7 +50,9 @@ Reports can be exported with `--format json`, `markdown` or `html`. Add
 | DOC008 | README links to missing local files         |
 | CI001  | No CI configuration in a code repository     |
 | CI002  | CI that does not appear to run tests         |
-| SEC001 | `.env` files (example templates are ignored) |
+| SEC001 | `.env` file, Git status unknown              |
+| SEC002 | `.env` file tracked by Git                   |
+| SEC003 | Local `.env` file that Git does not track    |
 
 ## Safety
 
@@ -58,6 +60,8 @@ Scanning is read-only and never executes code from the scanned repository.
 Symbolic links are not followed. The `.git`, `node_modules` and `.vs`
 directories are skipped. The `build`, `out` and `dist` directories are only
 searched for `.env` files.
+To see whether a `.env` file is tracked, RepoReady reads `.git/index` and never
+runs Git. Example templates such as `.env.example` are ignored.
 
 RepoReady is not a vulnerability scanner.
 

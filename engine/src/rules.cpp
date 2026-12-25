@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 11> kRules{{
+constexpr std::array<Rule, 13> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -52,6 +52,14 @@ constexpr std::array<Rule, 11> kRules{{
      "Check that the file is not committed and rotate any exposed secrets.",
      "Environment files often contain passwords or tokens.",
      [](const ScanResult& result) { return !result.envFiles.empty(); }},
+    {"SEC002", "error", "Environment file is tracked by Git", ".env",
+     "Remove it with 'git rm --cached', add it to .gitignore and rotate any secrets.",
+     "Committed secrets stay in the history and reach everyone with a copy.",
+     [](const ScanResult& result) { return !result.trackedEnvFiles.empty(); }},
+    {"SEC003", "info", "Local environment file is not tracked", ".env",
+     "Make sure .gitignore covers it.",
+     "An ignored file is safe from accidental commits, an unlisted one is not.",
+     [](const ScanResult& result) { return !result.untrackedEnvFiles.empty(); }},
 }};
 
 }  // namespace
@@ -86,6 +94,10 @@ std::vector<Rule> evaluate(const ScanResult& result) {
         };
         if (rule.id == "SEC001") {
             addEach(result.envFiles);
+        } else if (rule.id == "SEC002") {
+            addEach(result.trackedEnvFiles);
+        } else if (rule.id == "SEC003") {
+            addEach(result.untrackedEnvFiles);
         } else if (rule.id == "DOC008") {
             addEach(result.brokenLinks);
         } else {
