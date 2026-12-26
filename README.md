@@ -115,10 +115,11 @@ CI detection looks for common commands and can miss wrappers or custom tasks.
 ## GitHub Action
 
 The composite action builds only the analyzer from its own revision.
-It requires Bash, Node.js, CMake 3.25+ and a C++20 compiler. The example
-uses the local action from this checkout. In other repositories, replace
-`./` with `m1chu30/RepoReady@<reviewed-commit-sha>` and make sure the
-runner has access to that revision.
+It requires Bash, Node.js, CMake 3.25+ and a C++20 compiler. Use this
+workflow in another repository that has access to RepoReady. While
+RepoReady is private, enable Actions sharing for eligible repositories
+before using the example. For a fixed revision, replace `v0.2.0` with
+the full commit SHA you reviewed.
 
 ```yaml
 name: Repository quality
@@ -132,13 +133,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./
+      - uses: m1chu30/RepoReady@v0.2.0
         id: quality
         with:
           path: "."
           fail-on: warning
           use-config: "true"
 ```
+
+RepoReady's own CI uses `uses: ./` after checkout to test the action from
+the current pull request.
 
 The action returns `score`, `findings` and `report` (an absolute JSON path).
 Use `error` (default), `warning`, `info` or `none` for the threshold.

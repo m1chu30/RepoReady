@@ -32,5 +32,5 @@ with tempfile.TemporaryDirectory(prefix="repoready ") as temp:
     subprocess.run([cli, "init", str(stage), "--dry-run"], check=True)
     subprocess.run(["node", str(root / "scripts/smoke-dashboard.mjs"), cli], check=True, timeout=60)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-(destination / (archive.name + ".sha256")).write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+(destination / (archive.name + ".sha256")).write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
 print(archive)
