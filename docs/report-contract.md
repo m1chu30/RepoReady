@@ -15,6 +15,8 @@ clients display results and never re-implement rules or scoring.
 
 `--format markdown` and `html` produce reports for people; their layout is not
 part of the contract. `--output <file>` writes to a new file instead of stdout.
+Progress messages go to stderr. `repoready config <path>` returns the same
+configuration object as POST /api/config.
 
 ## Report (schemaVersion 1)
 
@@ -137,7 +139,7 @@ Errors have the form `{"error":"message"}`.
 
 | Status | Cause                                                           |
 |--------|-----------------------------------------------------------------|
-| 400    | Invalid JSON, path, or saveHistory value                       |
+| 400    | Invalid JSON, path, scan options or export format               |
 | 403    | `Host` is not `127.0.0.1` or `localhost`                        |
 | 404    | Unknown route or method                                         |
 | 413    | Body too large                                                  |

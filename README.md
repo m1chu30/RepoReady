@@ -2,23 +2,43 @@
 
 Make every repository ready for its next contributor.
 
-RepoReady is a repository quality analyzer. It is in early development:
-the C++20 engine, the command-line interface and a local browser dashboard
-work today. A desktop application is planned.
+RepoReady checks documentation, build workflows and repository hygiene.
+The CLI, GitHub Action and local browser dashboard use the same C++20
+engine. A desktop application is planned.
 
 ## Installation
 
-RepoReady is currently built from source and tested on Windows.
+For 0.2.0 builds, extract the archive for your system and keep the
+`dashboard` folder next to the executable. The CLI works standalone.
+For the browser dashboard, install Node.js 24.12 or newer, run
+`./repoready dashboard` (`.\repoready.exe dashboard` on Windows), and open
+the printed local URL. Stop the server with Ctrl+C.
 
-Requirements:
+### Build from source
 
-- Visual Studio 2026 with the "Desktop development with C++" workload
-- CMake 4.2 or newer
+On Windows, the presets use Visual Studio 2026 with Desktop development
+with C++ and CMake 4.2 or newer.
 
 ```powershell
 cmake --preset windows
 cmake --build --preset windows-debug
 ctest --preset windows-debug
+# Optional browser dashboard
+npm ci
+cmake --build --preset windows-debug --target repoready_dashboard
+.\build\windows\apps\cli\Debug\repoready.exe dashboard
+```
+
+On Linux and macOS, use a C++20 compiler and CMake 3.25 or newer.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+# Optional browser dashboard
+npm ci
+cmake --build build --target repoready_dashboard
+./build/apps/cli/repoready dashboard
 ```
 
 ## Usage
@@ -29,6 +49,10 @@ ctest --preset windows-debug
 .\build\windows\apps\cli\Debug\repoready.exe rules
 .\build\windows\apps\cli\Debug\repoready.exe version
 ```
+
+Interactive text scans show entry counts, four categories, a score bar and
+elapsed time. Set `NO_COLOR=1` to disable color. Use `--progress` to print
+counts to stderr even when redirecting stdout or exporting JSON.
 
 Use `--fail-on error`, `warning` or `info` to exit with code 1 when a finding
 of that severity or higher exists. This is useful in CI.
@@ -85,6 +109,41 @@ disable = DOC006, DOC007
 ```
 
 Reports list the disabled rules. Use `--no-config` to ignore the file.
+Run `repoready config <path>` to inspect available rules and disabled IDs.
+CI detection looks for common commands and can miss wrappers or custom tasks.
+
+## GitHub Action
+
+The composite action builds only the analyzer from its own revision.
+It requires Bash, Node.js, CMake 3.25+ and a C++20 compiler. The example
+uses the local action from this checkout. In other repositories, replace
+`./` with `m1chu30/RepoReady@<reviewed-commit-sha>` and make sure the
+runner has access to that revision.
+
+```yaml
+name: Repository quality
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: quality
+        with:
+          path: "."
+          fail-on: warning
+          use-config: "true"
+```
+
+The action returns `score`, `findings` and `report` (an absolute JSON path).
+Use `error` (default), `warning`, `info` or `none` for the threshold.
+Use `use-config: "false"` to ignore configuration from the checked-out
+project. Incomplete scans always fail the action.
 
 ## Local API and scan history
 
