@@ -115,7 +115,7 @@ void checkLinks(const std::string& text, const fs::path& root, ScanResult& resul
     }
 }
 
-bool containsAny(const std::string& text, std::initializer_list<std::string_view> words) {
+bool containsAny(std::string_view text, std::initializer_list<std::string_view> words) {
     for (const std::string_view word : words) {
         if (text.find(word) != std::string::npos) {
             return true;
@@ -130,10 +130,10 @@ void classifyHeading(std::string heading, ScanResult& result) {
             c = static_cast<char>(c - 'A' + 'a');
         }
     }
-    if (containsAny(heading, {"install", "setup", "set up", "build", "getting started", "quick start", "quickstart"})) {
+    if (isInstallHeading(heading)) {
         result.hasInstallSection = true;
     }
-    if (containsAny(heading, {"usage", "using", "how to use", "example", "getting started", "quick start", "quickstart"})) {
+    if (isUsageHeading(heading)) {
         result.hasUsageSection = true;
     }
 }
@@ -144,6 +144,14 @@ bool isUnderline(const std::string& line) {
 }
 
 }  // namespace
+
+bool isInstallHeading(std::string_view lower) {
+    return containsAny(lower, {"install", "setup", "set up", "build", "getting started", "quick start", "quickstart"});
+}
+
+bool isUsageHeading(std::string_view lower) {
+    return containsAny(lower, {"usage", "using", "how to use", "example", "getting started", "quick start", "quickstart"});
+}
 
 void analyzeReadme(const std::filesystem::path& file, const std::string& relative, ScanResult& result) {
     std::error_code error;

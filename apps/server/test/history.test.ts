@@ -165,6 +165,25 @@ test("HTTP → real CLI → saved report survives changes to the repository", {
   assert.deepEqual(await (await api.history("/2")).json(), after);
 });
 
+test("DOC010 retains the v1 shape and respects configuration through the HTTP API", {
+  skip: !process.env.REPOREADY_CLI,
+}, async (t) => {
+  const root = directory(t);
+  const api = await start(t, "off", createScan(process.env.REPOREADY_CLI!));
+  writeFileSync(join(root, "README.md"), "## Setup\nnpm run serve\n");
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { dev: "node server.js" } }));
+  const scan = async (useConfig: boolean): Promise<ScanReport> =>
+    (await api.scan({ path: root, useConfig })).json();
+  const before = await scan(true);
+  assert.equal(before.schemaVersion, 1);
+  const finding = before.findings.find((f) => f.ruleId === "DOC010");
+  assert.equal(finding?.path, "README.md");
+  assert.match(finding.description, /serve .*line 2/);
+  writeFileSync(join(root, ".repoready"), "disable = DOC010\n");
+  assert.ok(!(await scan(true)).findings.some((f) => f.ruleId === "DOC010"));
+  assert.deepEqual((await scan(false)).findings, before.findings);
+});
+
 test("configuration and all exports use the CLI, without writing to the project or history", {
   skip: !process.env.REPOREADY_CLI,
 }, async (t) => {

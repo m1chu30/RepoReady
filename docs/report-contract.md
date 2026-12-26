@@ -43,6 +43,8 @@ Each finding has these string fields: `ruleId`, `severity`, `description`,
 - `severity` is `error`, `warning` or `info`. Only `SEC002` uses `error`.
 - `path` is relative to the repository root and uses `/`. For a missing file
   it is the suggested file name. For `DOC008` it is the missing link target.
+- `DOC010` uses the README path and groups missing npm script names with
+  their first line numbers in `description`. It counts as one warning per README.
 - The pair (`ruleId`, `path`) identifies a finding. `SEC001` to `SEC003` are reported
   once per file. `SEC001` means the Git status could not be determined.
 - When `truncated` is true, "missing file" findings may be wrong.

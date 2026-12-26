@@ -34,6 +34,7 @@ struct ScanResult {
     bool hasInstallSection = false;
     bool hasUsageSection = false;
     std::string analyzedReadme;  // relative path, empty if no README was analyzed
+    std::string missingScripts;  // one DOC010 description per README, including line numbers
     std::map<std::string, std::size_t> languages;
     std::set<std::string> buildSystems;
     std::set<std::string> disabledRules;
