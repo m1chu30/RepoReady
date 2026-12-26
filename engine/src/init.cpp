@@ -112,7 +112,8 @@ void writeNewFile(const fs::path& path, std::string_view text) {
     if (std::fclose(file) != 0 || written != text.size())
         throw std::runtime_error("Incomplete write to " + path.filename().string());
 }
-std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
+
+std::vector<InitEntry> planInit(const fs::path& root) {
     if (root.empty()) throw std::invalid_argument("Missing repository path.");
     const auto base = fs::absolute(root);
     fs::path current = base.root_path();
@@ -129,15 +130,30 @@ std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
     if (scan.truncated || scan.unreadableEntries != 0) {
         throw std::runtime_error("Incomplete scan. No files created.");
     }
-    std::vector<std::string> result;
+    std::vector<InitEntry> plan;
     for (const auto& item : files) {
         const fs::path relative(item.path);
         const auto target = base / relative;
-        if ((relative == "CONTRIBUTING.md" && scan.hasContributing) ||
+        const bool skip = (relative == "CONTRIBUTING.md" && scan.hasContributing) ||
             (relative == "SECURITY.md" && scan.hasSecurityPolicy) ||
             (relative == "CODE_OF_CONDUCT.md" && scan.hasCodeOfConduct) ||
-            fs::exists(fs::symlink_status(target))) continue;
+            fs::exists(fs::symlink_status(target));
+        plan.push_back({item.path, skip ? std::string_view{} : item.content, skip});
+    }
+    return plan;
+}
+
+std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
+    const auto plan = planInit(root);
+    const auto base = fs::absolute(root);
+    const auto github = base / ".github";
+    const auto issues = github / "ISSUE_TEMPLATE";
+    std::vector<std::string> result;
+    for (const auto& item : plan) {
+        if (item.skipped) continue;
         if (!dryRun) {
+            const fs::path relative(item.path);
+            const auto target = base / relative;
             if (relative.has_parent_path()) {
                 if (!directoryExists(github)) fs::create_directory(github);
                 directoryExists(github);

@@ -113,6 +113,12 @@ int main() {
     std::ostringstream preview, created, repeated, errors;
     if (repoready::cli::run({"init", path, "--dry-run"}, preview, errors) != kExitSuccess ||
         preview.str().find("Would create .github/ISSUE_TEMPLATE/bug_report.md") == std::string::npos ||
+        preview.str().find("Skipped (already present) CONTRIBUTING.md") == std::string::npos ||
+        preview.str().find("Skipped (already present) SECURITY.md") == std::string::npos ||
+        preview.str().find("+++ b/CONTRIBUTING.md") != std::string::npos ||
+        preview.str().find("+++ b/SECURITY.md") != std::string::npos ||
+        std::filesystem::file_size(empty / "CONTRIBUTING.md") != 4 ||
+        std::filesystem::exists(empty / "SECURITY.md") ||
         std::filesystem::exists(empty / ".github") || std::filesystem::exists(empty / "CODE_OF_CONDUCT.md") ||
         repoready::cli::run({"init", path}, created, errors) != kExitSuccess ||
         std::filesystem::exists(empty / "SECURITY.md") ||
@@ -124,6 +130,29 @@ int main() {
         repoready::cli::run({"init", path}, repeated, errors) != kExitSuccess ||
         repeated.str() != "No files to create.\n") {
         std::cerr << "init failed: " << errors.str();
+        ++failures;
+    }
+    for (const std::string name : {"CODE_OF_CONDUCT.md", ".github/PULL_REQUEST_TEMPLATE.md",
+             ".github/ISSUE_TEMPLATE/feature_request.md", ".github/ISSUE_TEMPLATE/bug_report.md"}) {
+        std::ifstream file(empty / name, std::ios::binary);
+        std::string line, additions;
+        int lines = 0;
+        while (std::getline(file, line)) {
+            additions += "+" + line + "\n";
+            ++lines;
+        }
+        const std::string diff = "--- /dev/null\n+++ b/" + name + "\n@@ -0,0 +1," +
+            std::to_string(lines) + " @@\n" + additions;
+        if (!lines || preview.str().find(diff) == std::string::npos) {
+            std::cerr << "Preview and created file differ for " << name << '\n';
+            ++failures;
+        }
+    }
+    std::ostringstream unchanged;
+    if (repoready::cli::run({"init", path, "--dry-run"}, unchanged, errors) != kExitSuccess ||
+        unchanged.str().find("+++ b/") != std::string::npos ||
+        unchanged.str().find("No files to create.") == std::string::npos) {
+        std::cerr << "Repeated preview must skip all templates\n";
         ++failures;
     }
     std::filesystem::remove_all(empty);
