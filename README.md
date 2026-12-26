@@ -83,6 +83,39 @@ disable = DOC006, DOC007
 
 Reports list the disabled rules. Use `--no-config` to ignore the file.
 
+## Local API and scan history
+
+After building the CLI, install Node.js 24.12 or newer and run these commands
+from the project root:
+
+```powershell
+npm ci
+npm start
+```
+
+The API listens on `127.0.0.1:4317`. By default it uses the Windows Debug
+executable. Set `REPOREADY_CLI` to use another build. Run `npm run dashboard`
+in a second terminal to start the browser dashboard.
+
+Successful API scans save the repository path, timestamp and JSON report
+locally. These can contain private folder and file names. CLI scans do not
+enter history. The API keeps the most recent 50 reports within a 32 MiB
+report budget. On Windows the database is `%LOCALAPPDATA%\RepoReady\history.sqlite`.
+Other systems use `$XDG_STATE_HOME/repoready/history.sqlite` or
+`~/.local/state/repoready/history.sqlite`.
+
+Before starting the API, set `$env:REPOREADY_HISTORY = "memory"` to keep
+only the current session, or `"off"` to skip storage. The default is
+`"local"`. Changing modes leaves previously saved reports untouched.
+To view history while the server is running:
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:4317/api/history).items
+```
+
+See the [API contract](docs/report-contract.md) for per-scan opt-out,
+JSON downloads and deletion.
+
 ## License
 
 [MIT](LICENSE)

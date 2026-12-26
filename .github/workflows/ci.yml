@@ -21,5 +21,7 @@ jobs:
       - run: ctest --test-dir build -C Debug --output-on-failure
       - run: npm ci
       - run: npm test
+        env:
+          REPOREADY_CLI: ${{ github.workspace }}/build/apps/cli/Debug/repoready.exe
       - run: npm run typecheck
       - run: .\build\apps\cli\Debug\repoready.exe scan . --fail-on info

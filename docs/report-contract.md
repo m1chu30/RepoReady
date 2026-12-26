@@ -1,6 +1,6 @@
 # Report and API contract
 
-Describes the behavior on `main`. Analysis logic lives only in `engine/`;
+Analysis logic lives only in `engine/`;
 clients display results and never re-implement rules or scoring.
 
 ## Command line
@@ -70,24 +70,72 @@ Header: `Content-Type: application/json`. Body (at most 16 KiB):
 { "path": "C:\\projects\\example" }
 ```
 
-`path` must be an absolute local directory. A successful response is `200`
-with the report above.
+`path` must be an absolute local directory. Optional `saveHistory` is a boolean
+and defaults to `true`. Send `false` to skip storage for this scan. A successful
+response is `200` with the unchanged report above. Failed scans are never saved.
+
+- `X-RepoReady-History` is `saved`, `skipped`, `off` or `unavailable`. Storage
+  failures do not turn a successful scan into an error.
+- When saved, `X-RepoReady-History-Id` identifies this exact snapshot.
+
+### GET /api/history
+
+Returns the newest entries first. A summary contains the absolute local
+path, UTC completion time and values from the original report. Multiple
+scans of the same path have different IDs. Scores come from the engine.
+
+```json
+{
+  "enabled": true,
+  "items": [
+    {
+      "id": 7,
+      "path": "C:\\projects\\example",
+      "scannedAt": "2026-12-26T00:00:00.000Z",
+      "score": 90,
+      "files": 42,
+      "findingCount": 1,
+      "truncated": false
+    }
+  ]
+}
+```
+
+With storage disabled the list returns `{"enabled":false,"items":[]}`.
+If the store could not be opened, history routes return `503`.
+
+### Saved reports
+
+- `GET /api/history/<id>` returns the complete original v1 report without
+  rescanning the directory. It works even if the directory no longer exists.
+- `GET /api/history/<id>/export` downloads that JSON as `repoready-<id>.json`.
+- `DELETE /api/history/<id>` removes one snapshot. `DELETE /api/history`
+  clears the list. Both return `204` with no body. Neither modifies the
+  scanned repository. Ask the user before clearing history.
+
+IDs are positive decimal integers. Unknown or expired IDs return `404`.
+History is local to the API process or user profile. The server retains up to
+50 snapshots and up to 32 MiB of serialized reports, evicting the oldest first.
+The byte limit does not include database overhead or reusable SQLite pages.
+
+### Errors
 
 Errors have the form `{"error":"message"}`.
 
 | Status | Cause                                                           |
 |--------|-----------------------------------------------------------------|
-| 400    | Invalid JSON, path not absolute, or network path                |
+| 400    | Invalid JSON, path, or saveHistory value                       |
 | 403    | `Host` is not `127.0.0.1` or `localhost`                        |
 | 404    | Unknown route or method                                         |
 | 413    | Body too large                                                  |
 | 415    | Content type is not `application/json`                          |
 | 422    | Scan failed (missing directory, timeout of 60 s, bad report)    |
 | 500    | Unexpected server error                                         |
+| 503    | History could not be opened                                     |
 
 ### Notes for clients
 
 - The server sends no CORS headers. The dashboard uses the Vite `/api` proxy
   during development. A desktop app must call the API from the Electron main
   process, not directly from a `file://` page.
-- Configuration and history endpoints do not exist yet.
+- Configuration endpoints do not exist yet.
