@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 interface Finding {
   ruleId: string;
@@ -27,7 +28,7 @@ export interface ScanReport {
   [key: string]: unknown;
 }
 
-export type Scan = (repositoryPath: string) => Promise<ScanReport>;
+export type Scan = (repositoryPath: string, useConfig?: boolean) => Promise<ScanReport>;
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,25 +63,36 @@ export function parseReport(text: string): ScanReport {
   return data;
 }
 
+const run = promisify(execFile);
+export type Format = "json" | "html" | "markdown";
+
+async function invoke(executable: string, args: string[]) {
+  const { stdout } = await run(executable, args, {
+    timeout: 60_000, maxBuffer: 10 * 1024 * 1024, windowsHide: true, encoding: "utf8",
+  });
+  return stdout;
+}
+
+export function createTools(executable: string) {
+  return {
+    async config(path: string) {
+      const data: unknown = JSON.parse(await invoke(executable, ["config", path]));
+      if (!object(data) || !strings(data.disabledRules) || !Array.isArray(data.rules) ||
+          !data.rules.every((r) => object(r) && typeof r.id === "string" &&
+            typeof r.description === "string" && typeof r.severity === "string")) {
+        throw new Error("Unsupported configuration");
+      }
+      return { rules: data.rules, disabledRules: data.disabledRules };
+    },
+    async export(path: string, format: Format, useConfig = true) {
+      const args = ["scan", path, "--format", format];
+      if (!useConfig) args.push("--no-config");
+      return invoke(executable, args);
+    },
+  };
+}
+
 export function createScan(executable: string): Scan {
-  return (repositoryPath) =>
-    new Promise((resolve, reject) => {
-      // execFile does not use a shell, so the path is never interpreted as a command.
-      execFile(
-        executable,
-        ["scan", repositoryPath, "--format", "json"],
-        { timeout: 60_000, maxBuffer: 10 * 1024 * 1024, windowsHide: true },
-        (error, stdout) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          try {
-            resolve(parseReport(stdout));
-          } catch (parseError) {
-            reject(parseError);
-          }
-        },
-      );
-    });
+  const tools = createTools(executable);
+  return async (path, useConfig) => parseReport(await tools.export(path, "json", useConfig));
 }

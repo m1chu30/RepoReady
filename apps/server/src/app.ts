@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
-import type { Scan, ScanReport } from "./engine.ts";
+import type { Scan, ScanReport, createTools } from "./engine.ts";
+import type { loadWeb } from "./web.ts";
 import type { History } from "./history.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -46,18 +47,20 @@ async function readScan(request: IncomingMessage) {
     throw new HttpError(400, "Request body is not valid JSON");
   }
 
-  const { path, saveHistory = true } = (body ?? {}) as { path?: unknown; saveHistory?: unknown };
-  if (typeof saveHistory !== "boolean") {
-    throw new HttpError(400, "'saveHistory' must be a boolean");
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Expected a JSON object");
+  const { path, saveHistory = true, useConfig = true, format = "json" } = body as Record<string, unknown>;
+  if (typeof saveHistory !== "boolean" || typeof useConfig !== "boolean") {
+    throw new HttpError(400, "'saveHistory' and 'useConfig' must be booleans");
   }
-  if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0")) {
+  if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0") ||
+      (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(path))) {
     throw new HttpError(400, "'path' must be an absolute directory path");
   }
   // Network (UNC) paths could make Windows send credentials to a remote host.
   if (path.startsWith("\\\\") || path.startsWith("//")) {
     throw new HttpError(400, "Network paths are not supported");
   }
-  return { path, saveHistory };
+  return { path, saveHistory, useConfig, format };
 }
 
 function saveReport(history: History, path: string, report: ScanReport, response: ServerResponse) {
@@ -103,7 +106,8 @@ function handleHistory(history: History, request: IncomingMessage, response: Ser
   send(response, 200, report);
 }
 
-export function createApp(scan: Scan, history: History = "off"): Server {
+export function createApp(scan: Scan, history: History = "off",
+    tools?: ReturnType<typeof createTools>, web?: ReturnType<typeof loadWeb>): Server {
   return createServer(async (request, response) => {
     try {
       // Rejecting other Host names protects against DNS rebinding.
@@ -114,18 +118,46 @@ export function createApp(scan: Scan, history: History = "off"): Server {
       if (request.method === "GET" && request.url === "/api/health") {
         send(response, 200, { status: "ok" });
       } else if (request.method === "POST" && request.url === "/api/scan") {
-        const { path, saveHistory } = await readScan(request);
+        const { path, saveHistory, useConfig } = await readScan(request);
         let report: ScanReport;
         try {
-          report = await scan(path);
+          report = await scan(path, useConfig);
         } catch {
           throw new HttpError(422, "The directory could not be scanned");
         }
         if (saveHistory) saveReport(history, path, report, response);
         else response.setHeader("X-RepoReady-History", "skipped");
         send(response, 200, report);
+      } else if (tools && request.method === "POST" && request.url === "/api/config") {
+        const { path } = await readScan(request);
+        try {
+          send(response, 200, await tools.config(path));
+        } catch {
+          throw new HttpError(422, "Could not read the repository configuration");
+        }
+      } else if (tools && request.method === "POST" && request.url === "/api/export") {
+        const { path, format, useConfig } = await readScan(request);
+        if (format !== "json" && format !== "html" && format !== "markdown") {
+          throw new HttpError(400, "Expected json, markdown or html");
+        }
+        try {
+          const text = await tools.export(path, format, useConfig);
+          const type = { json: "application/json", html: "text/html", markdown: "text/markdown" }[format];
+          const ext = format === "markdown" ? "md" : format;
+          response.writeHead(200, {
+            "Content-Type": type + "; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="repoready-report.' + ext + '"',
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+          });
+          response.end(text);
+        } catch {
+          throw new HttpError(422, "Could not generate the report");
+        }
       } else if (request.url?.startsWith("/api/history")) {
         handleHistory(history, request, response);
+      } else if (request.method === "GET" && web?.(request.url ?? "", response)) {
+        return;
       } else {
         throw new HttpError(404, "Not found");
       }

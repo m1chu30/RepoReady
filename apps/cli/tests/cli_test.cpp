@@ -47,6 +47,7 @@ int main() {
     expectExit({"scan", ".", "--format"}, kExitUsageError, "missing format value");
 
     expectExit({"rules"}, kExitSuccess, "rules");
+    expectExit({"dashboard", "extra"}, kExitUsageError, "unexpected dashboard argument");
 
     // An empty directory has warnings and notes, but no errors.
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -122,7 +123,7 @@ int main() {
     std::ostringstream out;
     std::ostringstream err;
     repoready::cli::run({"--version"}, out, err);
-    if (out.str() != "RepoReady 0.1.0\n" || !err.str().empty()) {
+    if (out.str() != "RepoReady 0.2.0\n" || !err.str().empty()) {
         std::cerr << "--version: unexpected output\n";
         ++failures;
     }

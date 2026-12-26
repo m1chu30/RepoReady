@@ -8,7 +8,7 @@ import { createApp } from "../src/app.ts";
 import { createScan, parseReport, type ScanReport } from "../src/engine.ts";
 
 const report: ScanReport = {
-  schemaVersion: 1, engineVersion: "0.1.0", files: 1, directories: 0,
+  schemaVersion: 1, engineVersion: "0.2.0", files: 1, directories: 0,
   skippedLinks: 0, unreadableEntries: 0, truncated: false, hasReadme: true, hasLicense: true,
   score: 100, languages: {}, buildSystems: [], disabledRules: [], findings: [],
 };

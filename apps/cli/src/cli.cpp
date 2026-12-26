@@ -22,6 +22,7 @@ constexpr std::string_view kUsage =
     "  scan <path> [options]  Analyze a repository (read-only)\n"
     "  init <path> [--dry-run] Add missing community files\n"
     "  config <path>          Print rule definitions and disabled IDs as JSON\n"
+    "  dashboard              Start the local dashboard and API\n"
     "  rules                  List analysis rules\n"
     "  version                Show the RepoReady version\n"
     "  help                   Show this help\n"
@@ -164,6 +165,7 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
     }
 
     const std::string_view command = args.front();
+    if (command == "dashboard" && args.size() == 1) return launchDashboard();
     if (command == "config") {
         if (args.size() != 2 || args[1].empty()) {
             err << "Error: usage is 'repoready config <path>'.\n";

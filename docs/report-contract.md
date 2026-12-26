@@ -104,6 +104,19 @@ scans of the same path have different IDs. Scores come from the engine.
 With storage disabled the list returns `{"enabled":false,"items":[]}`.
 If the store could not be opened, history routes return `503`.
 
+### POST /api/config
+
+Send the same absolute path as for a scan. The CLI reads only the configuration
+and returns `rules` (id, severity, description) and `disabledRules`. The API does
+not write into repositories. Send `"useConfig":false` on scan or export requests
+to temporarily ignore the repository configuration. Invalid config returns 422.
+
+### POST /api/export
+
+Send a path and `format` (json, html or markdown). This runs a fresh scan with
+the C++ engine and streams a download without saving a history entry.
+Use the history endpoint to retrieve a previous result exactly.
+
 ### Saved reports
 
 - `GET /api/history/<id>` returns the complete original v1 report without
@@ -138,4 +151,3 @@ Errors have the form `{"error":"message"}`.
 - The server sends no CORS headers. The dashboard uses the Vite `/api` proxy
   during development. A desktop app must call the API from the Electron main
   process, not directly from a `file://` page.
-- Configuration endpoints do not exist yet.
