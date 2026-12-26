@@ -7,6 +7,7 @@
 #include "ci.hpp"
 #include "config.hpp"
 #include "gitindex.hpp"
+#include "npm.hpp"
 #include "readme.hpp"
 
 namespace repoready {
@@ -114,6 +115,8 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
     std::vector<fs::path> pending{root};
     std::vector<fs::path> outputs;  // searched last, so they cannot use up the limit first
     std::size_t visited = 0;
+    std::size_t manifests = 0;
+    fs::path manifest;
     bool atRoot = true;
 
     while (!pending.empty() || !outputs.empty()) {
@@ -158,6 +161,10 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
                 }
             } else if (type == fs::file_type::regular) {
                 ++result.fileCount;
+                if (it->path().filename() == "package.json") {
+                    ++manifests;
+                    if (atRoot) manifest = it->path();
+                }
                 classifyFile(it->path(), it->path().lexically_relative(root), result);
             } else {
                 ++result.skippedLinks;
@@ -174,6 +181,10 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
     }
 
     if (options.onProgress) options.onProgress(visited);
+    if (manifests == 1 && !manifest.empty() && !result.truncated && !result.unreadableEntries &&
+        !result.disabledRules.contains("DOC010") && !result.analyzedReadme.empty()) {
+        checkNpmScripts(root, manifest, result);
+    }
     if (!result.envFiles.empty()) {
         if (const auto tracked = findTracked(root, result.envFiles)) {
             for (const std::string& path : result.envFiles) {

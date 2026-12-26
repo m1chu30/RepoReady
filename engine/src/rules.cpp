@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 16> kRules{{
+constexpr std::array<Rule, 17> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -42,6 +42,10 @@ constexpr std::array<Rule, 16> kRules{{
      "Describe your project, setup and first example.",
      "An empty README gives contributors no starting point.",
      [](const ScanResult& result) { return result.hasEmptyReadme; }},
+    {"DOC010", "warning", "README references missing npm scripts", "README.md",
+     "Update the npm run commands in the README or add the missing scripts to package.json.",
+     "Contributors cannot run the documented commands when a script is missing.",
+     [](const ScanResult& result) { return !result.missingScripts.empty(); }},
     {"CFG001", "info", "Missing root .gitignore", ".gitignore",
      "Ignore generated files and local settings such as .env.",
      "A shared ignore file helps keep local artifacts out of commits.",
@@ -112,6 +116,10 @@ std::vector<Rule> evaluate(const ScanResult& result) {
             addEach(result.untrackedEnvFiles);
         } else if (rule.id == "DOC008") {
             addEach(result.brokenLinks);
+        } else if (rule.id == "DOC010") {
+            finding.path = result.analyzedReadme;
+            finding.description = result.missingScripts;
+            findings.push_back(finding);
         } else {
             if (rule.id == "DOC005" || rule.id == "DOC006" || rule.id == "DOC009") {
                 finding.path = result.analyzedReadme;
