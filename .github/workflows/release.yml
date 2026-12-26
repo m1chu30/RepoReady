@@ -5,22 +5,33 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  platform:
+    uses: ./.github/workflows/build.yml
+  draft:
+    needs: platform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
-      - run: cmake -S . -B build -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-      - run: cmake --build build --config Release
-      - run: ctest --test-dir build -C Release --output-on-failure
-      - name: Package
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+      - name: Validate release archives
+        working-directory: packages
         run: |
-          $version = .\build\apps\cli\Release\repoready.exe version
-          if ($version -ne "RepoReady $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Tag does not match $version" }
-          Compress-Archive -Path build\apps\cli\Release\repoready.exe, LICENSE, README.md -DestinationPath "repoready-$env:GITHUB_REF_NAME-windows-x64.zip"
-      - name: Create draft release
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          shopt -s nullglob
+          for os in windows linux macos; do
+            sums=(repoready-"$GITHUB_REF_NAME"-"$os"-*.sha256)
+            test "${#sums[@]}" = 1
+            sha256sum --check "${sums[0]}"
+          done
+      - name: Create a draft for manual review
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME (Get-Item repoready-*.zip).FullName --draft --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
