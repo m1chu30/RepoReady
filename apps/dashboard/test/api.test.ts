@@ -15,3 +15,20 @@ test("shows the API error", async () => {
 test("explains an unreachable API", async () => {
   await assert.rejects(scanRepository("x", reply("", 502)), /Cannot reach/);
 });
+
+test("sends scan preferences and reads the saved report ID", async () => {
+  let saved: number | undefined;
+  const send = (async (_url, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), { path: "repo", useConfig: false, saveHistory: true });
+    return new Response("{}", { headers: { "X-RepoReady-History-Id": "42" } });
+  }) as typeof fetch;
+  await scanRepository(
+    "repo",
+    send,
+    (id) => {
+      saved = id;
+    },
+    { useConfig: false, saveHistory: true },
+  );
+  assert.equal(saved, 42);
+});
