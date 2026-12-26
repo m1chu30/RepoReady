@@ -24,9 +24,12 @@ Review [API compatibility](docs/report-contract.md) before changing any shared t
 
 1. Review the CI run for the release commit on all three platforms.
 2. Verify the archive checksums, extract the packages and check the CLI and dashboard.
-3. Confirm the CMake project version matches the intended tag. Tag only an approved commit.
-4. The tag workflow verifies the package names and SHA-256 files before creating
-   a draft release. Review its notes and attachments before publishing.
+3. Confirm the CMake version and the approved commit on `main`. Choose
+   **Actions → Release → Run workflow** on `main` to build the packages,
+   verify their SHA-256 files and create the corresponding version tag.
+   The workflow never moves an existing tag. Alternatively, push a matching
+   version tag directly to build from that revision.
+4. Review the draft release notes and attachments before publishing.
 
 ## Submitting changes
 

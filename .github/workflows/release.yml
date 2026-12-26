@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 
@@ -9,6 +10,7 @@ permissions:
 
 jobs:
   platform:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     uses: ./.github/workflows/build.yml
   draft:
     needs: platform
@@ -23,15 +25,32 @@ jobs:
           path: packages
       - name: Validate release archives
         working-directory: packages
+        shell: bash
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           shopt -s nullglob
+          archives=(repoready-*-windows-*.zip)
+          test "${#archives[@]}" = 1
+          [[ "${archives[0]}" =~ ^repoready-(v[0-9]+\.[0-9]+\.[0-9]+)-windows-(x64|arm64)\.zip$ ]]
+          tag="${BASH_REMATCH[1]}"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          files=(*)
+          test "${#files[@]}" = 6
           for os in windows linux macos; do
-            sums=(repoready-"$GITHUB_REF_NAME"-"$os"-*.sha256)
-            test "${#sums[@]}" = 1
-            sha256sum --check "${sums[0]}"
+            ext=tar.gz
+            if [[ "$os" == windows ]]; then ext=zip; fi
+            files=(repoready-"$tag"-"$os"-*."$ext")
+            test "${#files[@]}" = 1
+            sha256sum "${files[0]}" | diff - "${files[0]}.sha256"
           done
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Tag the tested main commit without replacing an existing tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA"
       - name: Create a draft for manual review
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
+        run: gh release create "$RELEASE_TAG" packages/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
