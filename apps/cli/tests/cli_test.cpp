@@ -103,7 +103,10 @@ int main() {
     if (repoready::cli::run({"scan", path}, terminal, status, true) != kExitSuccess ||
         terminal.str().find("Overall score:") == std::string::npos ||
         terminal.str().find("Scan completed in") == std::string::npos ||
-        status.str().find("Analyzing repository") == std::string::npos) ++failures;
+        status.str().find("Analyzing repository") == std::string::npos) {
+        std::cerr << "Unexpected interactive scan output:\n" << terminal.str() << status.str();
+        ++failures;
+    }
     std::filesystem::create_directory(empty / "docs");
     std::ofstream(empty / "docs/SECURITY.md") << "keep";
     std::ofstream(empty / "CONTRIBUTING.md") << "mine";

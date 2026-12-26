@@ -121,7 +121,7 @@ void printResult(const ScanResult& result, std::ostream& out, bool interactive, 
         std::ostringstream timing;
         timing << std::fixed << std::setprecision(2) << elapsed;
         out << '\n' << (partial ? amber : green) << (partial ? "! Partial scan" : "✓ Scan completed")
-            << reset << " in " << timing.str() << "s\n";
+            << " in " << timing.str() << "s" << reset << '\n';
     }
 }
 

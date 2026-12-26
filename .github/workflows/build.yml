@@ -26,6 +26,10 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - run: cmake --build build --config Release --parallel 3
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Verify the CLI without terminal colors
+        run: ctest --test-dir build -C Release -R cli.commands --output-on-failure
+        env:
+          NO_COLOR: "1"
       - run: cmake --build build --config Release --target repoready_dashboard
       - name: Select the compiled executable
         shell: bash

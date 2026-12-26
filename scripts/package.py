@@ -18,7 +18,7 @@ name = f"repoready-v{version}-{system}-{arch}"
 destination = root / "out" / "packages"
 destination.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix="repoready ") as temp:
-    stage = Path(temp) / name
+    stage = Path(temp).resolve() / name
     stage.mkdir()
     shutil.copy2(binary, stage / exe)
     for doc in ["README.md", "LICENSE"]:
