@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -11,6 +12,7 @@ namespace repoready {
 struct ScanOptions {
     std::size_t maxEntries = 100000;
     bool useConfig = true;  // read .repoready from the repository root
+    std::function<void(std::size_t)> onProgress{};
 };
 
 struct ScanResult {
@@ -26,6 +28,9 @@ struct ScanResult {
     bool hasCodeOfConduct = false;
     bool hasCi = false;
     bool hasCiTests = false;
+    bool hasCiBuild = false;
+    bool hasGitignore = false;
+    bool hasEmptyReadme = false;
     bool hasInstallSection = false;
     bool hasUsageSection = false;
     std::string analyzedReadme;  // relative path, empty if no README was analyzed

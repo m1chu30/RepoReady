@@ -1,0 +1,44 @@
+name: RepoReady
+description: Check project documentation, CI and repository hygiene using the RepoReady C++ engine
+inputs:
+  path:
+    description: Repository directory relative to the workspace
+    default: "."
+  fail-on:
+    description: Minimum severity (error, warning, info or none)
+    default: "error"
+  use-config:
+    description: Honor the repository .repoready file
+    default: "true"
+outputs:
+  score:
+    description: Quality score between 0 and 100
+    value: ${{ steps.scan.outputs.score }}
+  findings:
+    description: Number of findings
+    value: ${{ steps.scan.outputs.findings }}
+  report:
+    description: Path to the generated JSON report on this runner
+    value: ${{ steps.scan.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - name: Build RepoReady from the action revision
+      id: build
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir="$(mktemp -d "$RUNNER_TEMP/repoready.XXXXXXXX")"
+        cmake -S "$GITHUB_ACTION_PATH" -B "$dir" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+        cmake --build "$dir" --target repoready_cli --config Release --parallel 2
+        if [[ "$RUNNER_OS" == Windows ]]; then dir="$(cygpath -m "$dir")"; fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+    - name: Scan checked-out repository
+      id: scan
+      shell: bash
+      env:
+        RR_DIR: ${{ steps.build.outputs.dir }}
+        RR_PATH: ${{ inputs.path }}
+        RR_FAIL: ${{ inputs.fail-on }}
+        RR_CONFIG: ${{ inputs.use-config }}
+      run: node "$GITHUB_ACTION_PATH/scripts/action.mjs"

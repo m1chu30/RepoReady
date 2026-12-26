@@ -47,10 +47,14 @@ int main() {
     expectExit({"scan", ".", "--format"}, kExitUsageError, "missing format value");
 
     expectExit({"rules"}, kExitSuccess, "rules");
+    expectExit({"dashboard", "extra"}, kExitUsageError, "unexpected dashboard argument");
 
     // An empty directory has warnings and notes, but no errors.
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto empty = std::filesystem::temp_directory_path() / ("repoready_cli_" + std::to_string(stamp));
+    // macOS may expose its temporary directory through /var -> /private/var.
+    // Keep the real test directory separate from the deliberate link below.
+    const auto empty = std::filesystem::canonical(std::filesystem::temp_directory_path())
+        / ("repoready_cli_" + std::to_string(stamp));
     std::filesystem::create_directories(empty);
     const std::string path = utf8(empty);
     using repoready::cli::kExitFindings;
@@ -69,13 +73,65 @@ int main() {
         ++failures;
     }
     std::ofstream(empty / ".repoready") << "disable = DOC001, DOC002\n";
+    std::ostringstream settings, data, progress;
+    if (repoready::cli::run({"config", path}, settings, progress) != kExitSuccess ||
+        settings.str().find("\"disabledRules\":[\"DOC001\",\"DOC002\"]") == std::string::npos ||
+        repoready::cli::run({"scan", path, "--format", "json", "--progress"}, data, progress) != kExitSuccess ||
+        progress.str().find("(done)") == std::string::npos || data.str().find("Scanned ") != std::string::npos ||
+        !data.str().starts_with("{\"schemaVersion\"")) {
+        std::cerr << "Unexpected progress or configuration output\n";
+        ++failures;
+    }
+    expectExit({"config"}, kExitUsageError, "missing config path");
     expectExit({"scan", path, "--fail-on", "warning"}, kExitSuccess, "disabled rules");
     expectExit({"scan", path, "--no-config", "--fail-on", "warning"}, kExitFindings, "--no-config");
+    expectExit({"init"}, kExitUsageError, "missing init path");
+    expectExit({"init", path, "--force"}, kExitUsageError, "bad init option");
+    expectExit({"init", report}, kExitUsageError, "init on file");
+    std::ofstream(empty / ".github") << "blocked";
+    expectExit({"init", path}, kExitUsageError, "invalid template parent");
+    if (std::filesystem::exists(empty / "CONTRIBUTING.md")) ++failures;
+    std::filesystem::remove(empty / ".github");
+#ifndef _WIN32
+    std::filesystem::create_directory(empty / "other");
+    std::filesystem::create_directory_symlink(empty / "other", empty / ".github");
+    expectExit({"init", path}, kExitUsageError, "linked template parent");
+    if (!std::filesystem::is_empty(empty / "other")) ++failures;
+    std::filesystem::remove(empty / ".github");
+#endif
+    std::ostringstream terminal, status;
+    if (repoready::cli::run({"scan", path}, terminal, status, true) != kExitSuccess ||
+        terminal.str().find("Overall score:") == std::string::npos ||
+        terminal.str().find("Scan completed in") == std::string::npos ||
+        status.str().find("Analyzing repository") == std::string::npos) {
+        std::cerr << "Unexpected interactive scan output:\n" << terminal.str() << status.str();
+        ++failures;
+    }
+    std::filesystem::create_directory(empty / "docs");
+    std::ofstream(empty / "docs/SECURITY.md") << "keep";
+    std::ofstream(empty / "CONTRIBUTING.md") << "mine";
+    std::ostringstream preview, created, repeated, errors;
+    if (repoready::cli::run({"init", path, "--dry-run"}, preview, errors) != kExitSuccess ||
+        preview.str().find("Would create .github/ISSUE_TEMPLATE/bug_report.md") == std::string::npos ||
+        std::filesystem::exists(empty / ".github") || std::filesystem::exists(empty / "CODE_OF_CONDUCT.md") ||
+        repoready::cli::run({"init", path}, created, errors) != kExitSuccess ||
+        std::filesystem::exists(empty / "SECURITY.md") ||
+        std::filesystem::file_size(empty / "CONTRIBUTING.md") != 4 ||
+        !std::filesystem::exists(empty / ".github/PULL_REQUEST_TEMPLATE.md") ||
+        !std::filesystem::exists(empty / ".github/ISSUE_TEMPLATE/feature_request.md") ||
+        !std::filesystem::exists(empty / ".github/ISSUE_TEMPLATE/bug_report.md") ||
+        !std::filesystem::exists(empty / "CODE_OF_CONDUCT.md") ||
+        repoready::cli::run({"init", path}, repeated, errors) != kExitSuccess ||
+        repeated.str() != "No files to create.\n") {
+        std::cerr << "init failed: " << errors.str();
+        ++failures;
+    }
     std::filesystem::remove_all(empty);
 
     // Characters outside the Windows ANSI code page must work: Polish and Cyrillic letters.
-    const auto unicode = std::filesystem::temp_directory_path()
+    auto unicode = std::filesystem::temp_directory_path()
         / std::filesystem::path(u8"repoready_\u017c\u00f3\u0142\u0107_\u043f");
+    unicode += std::to_string(stamp);
     std::filesystem::create_directories(unicode);
     const std::string unicodePath = utf8(unicode);
     const std::string unicodeReport = utf8(unicode / std::filesystem::path(u8"raport_\u0105.json"));
@@ -85,7 +141,7 @@ int main() {
     std::ostringstream out;
     std::ostringstream err;
     repoready::cli::run({"--version"}, out, err);
-    if (out.str() != "RepoReady 0.1.0\n" || !err.str().empty()) {
+    if (out.str() != "RepoReady 0.2.0\n" || !err.str().empty()) {
         std::cerr << "--version: unexpected output\n";
         ++failures;
     }

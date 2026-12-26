@@ -63,7 +63,9 @@ std::set<std::string> loadDisabledRules(const std::filesystem::path& root) {
         if (equals == std::string::npos || trim(line.substr(0, equals)) != "disable") {
             throw std::invalid_argument("expected 'disable = RULE'" + where);
         }
-        std::istringstream values(line.substr(equals + 1));
+        const auto list = trim(line.substr(equals + 1));
+        if (list.empty() || list.back() == ',') throw std::invalid_argument("missing rule ID" + where);
+        std::istringstream values(list);
         std::string value;
         while (std::getline(values, value, ',')) {
             const std::string id = trim(value);

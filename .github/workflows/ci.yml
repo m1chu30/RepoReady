@@ -1,5 +1,4 @@
 name: CI
-
 on:
   push:
     branches: [main]
@@ -9,17 +8,23 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  platform:
+    uses: ./.github/workflows/build.yml
+  action:
+    name: Test reusable action
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: 26
-      - run: cmake -S . -B build
-      - run: cmake --build build --config Debug
-      - run: ctest --test-dir build -C Debug --output-on-failure
-      - run: npm ci
-      - run: npm test
-      - run: npm run typecheck
-      - run: .\build\apps\cli\Debug\repoready.exe scan . --fail-on info
+          persist-credentials: false
+      - uses: ./
+        id: scan
+        with:
+          fail-on: info
+      - name: Check action outputs
+        env:
+          SCORE: ${{ steps.scan.outputs.score }}
+          COUNT: ${{ steps.scan.outputs.findings }}
+          REPORT: ${{ steps.scan.outputs.report }}
+        run: test "$SCORE" = 100 && test "$COUNT" = 0 && test -s "$REPORT"

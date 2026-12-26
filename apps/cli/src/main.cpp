@@ -8,6 +8,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <io.h>
 
 #include <exception>
 #include <filesystem>
@@ -28,17 +29,23 @@ int wmain(int argc, wchar_t* argv[]) {
 
     const UINT codePage = GetConsoleOutputCP();
     SetConsoleOutputCP(CP_UTF8);
-    const int exitCode = repoready::cli::run(args, std::cout, std::cerr);
+    const auto handle = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    const bool interactive = _isatty(2) && GetConsoleMode(handle, &mode)
+        && SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    const int exitCode = repoready::cli::run(args, std::cout, std::cerr, interactive);
     std::cout.flush();
-    SetConsoleOutputCP(codePage);
+    if (interactive) SetConsoleMode(handle, mode);
+    if (codePage) SetConsoleOutputCP(codePage);
     return exitCode;
 }
 #else
+#include <unistd.h>
 int main(int argc, char* argv[]) {
     std::vector<std::string_view> args;
     for (int i = 1; i < argc; ++i) {
         args.emplace_back(argv[i]);
     }
-    return repoready::cli::run(args, std::cout, std::cerr);
+    return repoready::cli::run(args, std::cout, std::cerr, isatty(1) && isatty(2));
 }
 #endif

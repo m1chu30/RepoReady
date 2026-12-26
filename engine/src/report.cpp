@@ -1,10 +1,12 @@
 #include "repoready/report.hpp"
 
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 
 #include "repoready/rules.hpp"
 #include "repoready/version.hpp"
+#include "config.hpp"
 
 namespace repoready {
 namespace {
@@ -35,7 +37,31 @@ const char* boolean(bool value) {
 
 }  // namespace
 
+std::string configJson(const std::filesystem::path& root) {
+    if (!std::filesystem::is_directory(std::filesystem::symlink_status(root))) {
+        throw std::invalid_argument("Expected a repository directory.");
+    }
+    const auto disabled = loadDisabledRules(root);
+    std::ostringstream out;
+    out << "{\"rules\":[";
+    const char* separator = "";
+    for (const Rule& rule : allRules()) {
+        out << separator << "{\"id\":" << quote(rule.id)
+            << ",\"severity\":" << quote(rule.severity)
+            << ",\"description\":" << quote(rule.description) << '}';
+        separator = ",";
+    }
+    out << "],\"disabledRules\":[";
+    separator = "";
+    for (const auto& id : disabled) {
+        out << separator << quote(id);
+        separator = ",";
+    }
+    return out.str() + "]}";
+}
+
 std::string toJson(const ScanResult& result) {
+    const auto findings = evaluate(result);
     std::ostringstream out;
     out << "{\"schemaVersion\":1"
         << ",\"engineVersion\":" << quote(version())
@@ -46,7 +72,7 @@ std::string toJson(const ScanResult& result) {
         << ",\"truncated\":" << boolean(result.truncated)
         << ",\"hasReadme\":" << boolean(result.hasReadme)
         << ",\"hasLicense\":" << boolean(result.hasLicense)
-        << ",\"score\":" << score(evaluate(result))
+        << ",\"score\":" << score(findings)
         << ",\"languages\":{";
 
     const char* separator = "";
@@ -63,7 +89,7 @@ std::string toJson(const ScanResult& result) {
     }
     out << "],\"findings\":[";
     separator = "";
-    for (const Rule& rule : evaluate(result)) {
+    for (const Rule& rule : findings) {
         out << separator << "{\"ruleId\":" << quote(rule.id)
             << ",\"severity\":" << quote(rule.severity)
             << ",\"description\":" << quote(rule.description)

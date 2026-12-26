@@ -5,6 +5,7 @@
 #include <string>
 
 #include "repoready/scanner.hpp"
+#include "repoready/rules.hpp"
 
 int main() {
     namespace fs = std::filesystem;
@@ -81,6 +82,25 @@ int main() {
     check(untested.hasCi && !untested.hasCiTests, "CI without tests");
     std::ofstream(root / ".github" / "workflows" / "test.yaml") << "  - run: ctest --test-dir build\n";
     check(repoready::scanRepository(root).hasCiTests, "CI with tests");
+
+    std::ofstream(root / "README.md") << "  \t\n";
+    std::ofstream(root / "CMakeLists.txt") << "";
+    fs::remove(root / ".github" / "workflows" / "test.yaml");
+    const auto workflow = root / ".github" / "workflows" / "ci.yml";
+    std::ofstream(workflow) << "  - name: npm test\n    run: cmake -S . -B build\n";
+    const auto ids = [&]() {
+        const auto sample = repoready::scanRepository(root);
+        std::set<std::string> found;
+        for (const auto& issue : repoready::evaluate(sample)) found.emplace(issue.id);
+        return found;
+    };
+    const auto before = ids();
+    check(before.contains("DOC009") && !before.contains("DOC005") && !before.contains("DOC006"), "empty README");
+    check(before.contains("CI002") && before.contains("CI003") && before.contains("CFG001"), "missing checks");
+    std::ofstream(root / ".gitignore") << ".env\n";
+    std::ofstream(workflow) << "  - run: |\n      cmake --build build\n      node --test\n";
+    const auto after = ids();
+    check(!after.contains("CI002") && !after.contains("CI003") && !after.contains("CFG001"), "multiline checks");
 
     fs::remove(root / "README.md");
     std::ofstream(root / "readme.png") << "";

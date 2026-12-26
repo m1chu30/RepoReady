@@ -12,11 +12,13 @@ int main() {
     result.hasCodeOfConduct = true;
     result.hasCi = true;
     result.hasCiTests = true;
+    result.hasGitignore = true;
+    result.hasCiBuild = true;
     result.languages["C++"] = 2;
     result.buildSystems = {"CMake", "a\"b\\c\n"};
 
     const std::string expected =
-        R"({"schemaVersion":1,"engineVersion":"0.1.0","files":2,"directories":0,)"
+        R"({"schemaVersion":1,"engineVersion":"0.2.0","files":2,"directories":0,)"
         R"("skippedLinks":0,"unreadableEntries":0,"truncated":false,)"
         R"("hasReadme":true,"hasLicense":false,"score":90,"languages":{"C++":2},)"
         R"("buildSystems":["CMake","a\"b\\c\u000a"],)"

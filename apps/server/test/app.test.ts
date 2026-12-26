@@ -7,7 +7,11 @@ import { after, before, test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { createScan, parseReport, type ScanReport } from "../src/engine.ts";
 
-const report: ScanReport = { schemaVersion: 1, files: 1, findings: [] };
+const report: ScanReport = {
+  schemaVersion: 1, engineVersion: "0.2.0", files: 1, directories: 0,
+  skippedLinks: 0, unreadableEntries: 0, truncated: false, hasReadme: true, hasLicense: true,
+  score: 100, languages: {}, buildSystems: [], disabledRules: [], findings: [],
+};
 const failing = resolve("missing");
 const server = createApp(async (path) => {
   if (path === failing) throw new Error("boom");
@@ -67,4 +71,16 @@ test("hides engine errors", async () => {
 test("rejects unsupported reports and a missing executable", async () => {
   assert.throws(() => parseReport('{"schemaVersion":2}'));
   await assert.rejects(createScan(resolve("no-such-cli"))(resolve(".")));
+});
+
+test("validates the v1 report fields and preserves additions", () => {
+  for (const change of [
+    { files: -1 }, { directories: 1.5 }, { skippedLinks: "1" }, { score: 101 }, { score: null },
+    { truncated: 0 }, { languages: [] }, { languages: { C: -1 } }, { disabledRules: [1] },
+    { findings: [null] }, { findings: [{ severity: "error" }] }, { buildSystems: {} },
+  ]) {
+    assert.throws(() => parseReport(JSON.stringify({ ...report, ...change })));
+  }
+  const extended = { ...report, extra: true };
+  assert.deepEqual(parseReport(JSON.stringify(extended)), extended);
 });
