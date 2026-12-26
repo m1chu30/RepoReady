@@ -1,6 +1,9 @@
 #include "cli.hpp"
 
 #include <exception>
+#include <chrono>
+#include <iomanip>
+#include <cstdlib>
 #include <filesystem>
 #include <ostream>
 #include <sstream>
@@ -34,18 +37,56 @@ constexpr std::string_view kUsage =
     "  --progress                     Show entry counts on stderr\n"
     "  --fail-on error|warning|info   Exit with code 1 on findings of this severity or higher\n";
 
-void printResult(const ScanResult& result, std::ostream& out) {
+void printResult(const ScanResult& result, std::ostream& out, bool interactive, double elapsed) {
     const auto findings = evaluate(result);
     const int value = score(findings);
+#ifdef _MSC_VER
+    std::size_t length = 0;
+    const bool color = interactive && getenv_s(&length, nullptr, 0, "NO_COLOR") == 0 && length == 0;
+#else
+    const bool color = interactive && !std::getenv("NO_COLOR");
+#endif
+    const char* green = color ? "\033[92m" : "";
+    const char* amber = color ? "\033[93m" : "";
+    const char* red = color ? "\033[91m" : "";
+    const char* reset = color ? "\033[0m" : "";
+    const bool partial = result.truncated || result.unreadableEntries != 0;
+    const auto category = [&](std::string_view label, std::string_view prefix) {
+        int count = 0;
+        bool error = false;
+        for (const auto& issue : findings) {
+            if (!issue.id.starts_with(prefix)) continue;
+            ++count;
+            error = error || issue.severity == "error";
+        }
+        bool enabled = false;
+        for (const auto& rule : allRules()) {
+            if (rule.id.starts_with(prefix) && !result.disabledRules.contains(std::string(rule.id))) enabled = true;
+        }
+        const bool ok = enabled && !count && !partial;
+        out << (error ? red : ok ? green : amber) << (ok ? (interactive ? "✓ " : "+ ") : "! ")
+            << reset << std::left << std::setw(26) << label;
+        if (count) out << count << (count == 1 ? " issue" : " issues");
+        else out << (!enabled ? "Disabled" : partial ? "Incomplete" : "OK");
+        out << '\n';
+    };
+    out << "\nRepoReady " << version() << "  |  Repository report\n\n";
+    category("Repository structure", "CFG");
+    category("Documentation", "DOC");
+    category("Security hygiene", "SEC");
+    category("CI/CD configuration", "CI");
+    out << "\nOverall score: " << (partial || value < 80 ? amber : green) << value << "%  ";
+    for (int i = 0; i < 40; ++i) {
+        if (i == value * 40 / 100) out << (color ? "\033[90m" : "");
+        out << (interactive ? (i < value * 40 / 100 ? "━" : "─") : (i < value * 40 / 100 ? "#" : "-"));
+    }
+    out << reset << '\n';
     std::size_t errors = 0, warnings = 0;
     for (const auto& finding : findings) {
         if (finding.severity == "error") ++errors;
         if (finding.severity == "warning") ++warnings;
     }
-    out << "RepoReady " << version() << "  |  Repository report\n"
-        << "Score: " << value << "/100  [" << std::string(value / 5, '#')
-        << std::string(20 - value / 5, '-') << "]\n"
-        << errors << " errors   " << warnings << " warnings   "
+    out << errors << " errors   " << warnings << " warnings   "
         << findings.size() - errors - warnings << " info\n\n";
     out << "Files: " << result.fileCount << '\n'
         << "Directories: " << result.directoryCount << '\n'
@@ -66,12 +107,21 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
     out << (findings.empty() ? "\nNo findings.\n" : "\nFindings:\n");
     for (const Rule& rule : findings) {
-        out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'
-            << "    Path: " << rule.path << '\n'
+        std::string path(rule.path);
+        for (char& c : path) if (static_cast<unsigned char>(c) < 32 || c == 127) c = '?';
+        out << (rule.severity == "error" ? red : amber) << "  [" << rule.severity << "] "
+            << reset << rule.id << ": " << rule.description << '\n'
+            << "    Path: " << path << '\n'
             << "    Fix: " << rule.resolution << '\n';
     }
     if (result.truncated) {
         out << "Warning: entry limit reached, results are incomplete.\n";
+    }
+    if (interactive) {
+        std::ostringstream timing;
+        timing << std::fixed << std::setprecision(2) << elapsed;
+        out << '\n' << (partial ? amber : green) << (partial ? "! Partial scan" : "✓ Scan completed")
+            << reset << " in " << timing.str() << "s\n";
     }
 }
 
@@ -87,17 +137,16 @@ int severityRank(std::string_view severity) {
     return 0;
 }
 
-int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
+int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err, bool interactive) {
     std::string_view format;
     std::string_view output;
     int failOn = 0;
     ScanOptions options;
+    bool progress = false;
     std::vector<std::string_view> pairs;  // options that take a value
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--progress" && !options.onProgress) {
-            options.onProgress = [&err](std::size_t n) {
-                err << "\rScanned " << n << " entries" << std::flush;
-            };
+        if (args[i] == "--progress" && !progress) {
+            progress = true;
         } else if (args[i] == "--no-config" && options.useConfig) {
             options.useConfig = false;
         } else {
@@ -122,8 +171,16 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         return kExitUsageError;
     }
     try {
-        if (options.onProgress) err << "Scanning..." << std::flush;
+        interactive = interactive && output.empty() && (format.empty() || format == "text");
+        if (interactive || progress) {
+            err << "Analyzing repository..." << std::flush;
+            options.onProgress = [&err](std::size_t n) {
+                err << "\rAnalyzing repository... " << n << " entries" << std::flush;
+            };
+        }
+        const auto start = std::chrono::steady_clock::now();
         const ScanResult result = scanRepository(pathFromUtf8(args[1]), options);
+        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
         if (options.onProgress) err << (result.truncated ? " (limit reached)\n" : " (done)\n");
         std::ostringstream buffer;
         std::ostream& report = output.empty() ? out : buffer;
@@ -134,7 +191,7 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         } else if (format == "html") {
             report << toHtml(result);
         } else {
-            printResult(result, report);
+            printResult(result, report, interactive, elapsed.count());
         }
         if (!output.empty()) {
             writeNewFile(pathFromUtf8(output), buffer.str());
@@ -150,6 +207,7 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
             }
         }
     } catch (const std::exception& exception) {
+        if (options.onProgress) err << '\n';
         err << "Error: " << exception.what() << '\n';
         return kExitUsageError;
     }
@@ -158,7 +216,7 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
 
 }  // namespace
 
-int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err) {
+int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err, bool interactive) {
     if (args.empty()) {
         out << kUsage;
         return kExitSuccess;
@@ -201,7 +259,7 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
         }
     }
     if (command == "scan") {
-        return runScan(args, out, err);
+        return runScan(args, out, err, interactive);
     }
 
     if (command == "rules" && args.size() == 1) {

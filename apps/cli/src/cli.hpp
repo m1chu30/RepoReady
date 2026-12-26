@@ -13,6 +13,7 @@ int launchDashboard();
 
 // Runs one CLI command. Arguments are UTF-8.
 // Streams are injected so that tests can capture output.
-int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err);
+int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err,
+        bool interactive = false);
 
 }  // namespace repoready::cli

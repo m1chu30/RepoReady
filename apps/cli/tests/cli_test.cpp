@@ -51,7 +51,10 @@ int main() {
 
     // An empty directory has warnings and notes, but no errors.
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto empty = std::filesystem::temp_directory_path() / ("repoready_cli_" + std::to_string(stamp));
+    // macOS may expose its temporary directory through /var -> /private/var.
+    // Keep the real test directory separate from the deliberate link below.
+    const auto empty = std::filesystem::canonical(std::filesystem::temp_directory_path())
+        / ("repoready_cli_" + std::to_string(stamp));
     std::filesystem::create_directories(empty);
     const std::string path = utf8(empty);
     using repoready::cli::kExitFindings;
@@ -89,6 +92,18 @@ int main() {
     expectExit({"init", path}, kExitUsageError, "invalid template parent");
     if (std::filesystem::exists(empty / "CONTRIBUTING.md")) ++failures;
     std::filesystem::remove(empty / ".github");
+#ifndef _WIN32
+    std::filesystem::create_directory(empty / "other");
+    std::filesystem::create_directory_symlink(empty / "other", empty / ".github");
+    expectExit({"init", path}, kExitUsageError, "linked template parent");
+    if (!std::filesystem::is_empty(empty / "other")) ++failures;
+    std::filesystem::remove(empty / ".github");
+#endif
+    std::ostringstream terminal, status;
+    if (repoready::cli::run({"scan", path}, terminal, status, true) != kExitSuccess ||
+        terminal.str().find("Overall score:") == std::string::npos ||
+        terminal.str().find("Scan completed in") == std::string::npos ||
+        status.str().find("Analyzing repository") == std::string::npos) ++failures;
     std::filesystem::create_directory(empty / "docs");
     std::ofstream(empty / "docs/SECURITY.md") << "keep";
     std::ofstream(empty / "CONTRIBUTING.md") << "mine";
