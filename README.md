@@ -62,7 +62,8 @@ Reports can be exported with `--format json`, `markdown` or `html`. Add
 
 ## Creating missing files
 
-Run `repoready init <path> --dry-run` to preview changes. Remove `--dry-run`
+Run `repoready init <path> --dry-run` to list skipped templates and see
+the full unified diff for each new file without writing anything. Remove `--dry-run`
 to add missing contributing, security and conduct documents, two GitHub issue
 templates and a pull request template. Existing files are preserved. Review
 the generated text and add private contact addresses before committing.

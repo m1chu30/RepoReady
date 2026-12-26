@@ -1,5 +1,6 @@
 #include "cli.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <chrono>
 #include <iomanip>
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 
 #include "repoready/init.hpp"
 #include "repoready/export.hpp"
@@ -214,6 +216,30 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
     return kExitSuccess;
 }
 
+void printPreview(const std::vector<InitEntry>& plan, std::ostream& out) {
+    bool changes = false;
+    for (const auto& entry : plan) {
+        out << (entry.skipped ? "Skipped (already present) " : "Would create ") << entry.path << '\n';
+        changes |= !entry.skipped;
+    }
+    if (!changes) out << "No files to create.\n";
+    for (const auto& entry : plan) {
+        if (entry.skipped) continue;
+        auto text = entry.content;
+        const auto lines = std::count(text.begin(), text.end(), '\n') + !text.ends_with('\n');
+        out << "\n--- /dev/null\n+++ b/" << entry.path << "\n@@ -0,0 +1," << lines << " @@\n";
+        while (!text.empty()) {
+            const auto end = text.find('\n');
+            out << '+' << text.substr(0, end) << '\n';
+            if (end == text.npos) {
+                out << "\\ No newline at end of file\n";
+                break;
+            }
+            text.remove_prefix(end + 1);
+        }
+    }
+}
+
 }  // namespace
 
 int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err, bool interactive) {
@@ -245,13 +271,16 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
             return kExitUsageError;
         }
         try {
-            const bool preview = args.size() == 3;
-            const auto paths = initRepository(pathFromUtf8(args[1]), preview);
-            for (const auto& path : paths) {
-                out << (preview ? "Would create " : "Created ") << path << '\n';
+            const auto root = pathFromUtf8(args[1]);
+            if (args.size() == 3) {
+                printPreview(planInit(root), out);
+                if (!out.flush()) throw std::runtime_error("Cannot write the preview.");
+                return kExitSuccess;
             }
+            const auto paths = initRepository(root, false);
+            for (const auto& path : paths) out << "Created " << path << '\n';
             if (paths.empty()) out << "No files to create.\n";
-            else if (!preview) out << "Review the templates and fill in contact details.\n";
+            else out << "Review the templates and fill in contact details.\n";
             return kExitSuccess;
         } catch (const std::exception& error) {
             err << "Error: " << error.what() << '\n';
