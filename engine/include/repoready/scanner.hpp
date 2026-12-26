@@ -26,6 +26,9 @@ struct ScanResult {
     bool hasCodeOfConduct = false;
     bool hasCi = false;
     bool hasCiTests = false;
+    bool hasCiBuild = false;
+    bool hasGitignore = false;
+    bool hasEmptyReadme = false;
     bool hasInstallSection = false;
     bool hasUsageSection = false;
     std::string analyzedReadme;  // relative path, empty if no README was analyzed

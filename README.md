@@ -55,8 +55,11 @@ the generated text and add private contact addresses before committing.
 | DOC006 | README without a usage section               |
 | DOC007 | Missing CODE_OF_CONDUCT (root, .github, docs) |
 | DOC008 | README links to missing local files         |
+| DOC009 | Empty markup README                         |
+| CFG001 | Code repository without a root .gitignore   |
 | CI001  | No CI configuration in a code repository     |
 | CI002  | CI that does not appear to run tests         |
+| CI003  | CMake project with no recognized CI build command |
 | SEC001 | `.env` file, Git status unknown              |
 | SEC002 | `.env` file tracked by Git                   |
 | SEC003 | Local `.env` file that Git does not track    |

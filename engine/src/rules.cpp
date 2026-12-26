@@ -5,7 +5,7 @@
 namespace repoready {
 namespace {
 
-constexpr std::array<Rule, 13> kRules{{
+constexpr std::array<Rule, 16> kRules{{
     {"DOC001", "warning", "README is missing", "README.md",
      "Add a README with installation and usage instructions.",
      "Contributors need to know what the project does and how to run it.",
@@ -25,11 +25,11 @@ constexpr std::array<Rule, 13> kRules{{
     {"DOC005", "info", "README has no installation section", "README.md",
      "Add a heading such as Installation or Getting started.",
      "Contributors need to know how to set up the project.",
-     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasInstallSection; }},
+     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasEmptyReadme && !result.hasInstallSection; }},
     {"DOC006", "info", "README has no usage section", "README.md",
      "Add a heading such as Usage or Examples.",
      "Readers need to see how to use the project.",
-     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasUsageSection; }},
+     [](const ScanResult& result) { return !result.analyzedReadme.empty() && !result.hasEmptyReadme && !result.hasUsageSection; }},
     {"DOC007", "info", "Code of conduct is missing", "CODE_OF_CONDUCT.md",
      "Add a code of conduct that explains expected behavior.",
      "Contributors need to know how people are expected to treat each other.",
@@ -38,6 +38,14 @@ constexpr std::array<Rule, 13> kRules{{
      "Fix the link or add the missing file.",
      "Broken links stop readers from finding documentation.",
      [](const ScanResult& result) { return !result.brokenLinks.empty(); }},
+    {"DOC009", "warning", "README is empty", "README.md",
+     "Describe your project, setup and first example.",
+     "An empty README gives contributors no starting point.",
+     [](const ScanResult& result) { return result.hasEmptyReadme; }},
+    {"CFG001", "info", "Missing root .gitignore", ".gitignore",
+     "Ignore generated files and local settings such as .env.",
+     "A shared ignore file helps keep local artifacts out of commits.",
+     [](const ScanResult& result) { return !result.hasGitignore && !result.languages.empty() && !result.truncated; }},
     {"CI001", "info", "No CI configuration found", ".github/workflows",
      "Add a workflow that builds and tests the project on every pull request.",
      "Automated checks catch problems before changes are merged.",
@@ -48,6 +56,10 @@ constexpr std::array<Rule, 13> kRules{{
      "Add a test step to the CI configuration.",
      "A build without tests does not show that the project still works.",
      [](const ScanResult& result) { return result.hasCi && !result.hasCiTests; }},
+    {"CI003", "info", "No CMake build detected in CI", ".github/workflows",
+     "Build the configured project before running tests.",
+     "Configuring CMake alone does not compile the project.",
+     [](const ScanResult& result) { return result.hasCi && result.buildSystems.contains("CMake") && !result.hasCiBuild; }},
     {"SEC001", "warning", "Environment file found", ".env",
      "Check that the file is not committed and rotate any exposed secrets.",
      "Environment files often contain passwords or tokens.",
@@ -101,7 +113,7 @@ std::vector<Rule> evaluate(const ScanResult& result) {
         } else if (rule.id == "DOC008") {
             addEach(result.brokenLinks);
         } else {
-            if (rule.id == "DOC005" || rule.id == "DOC006") {
+            if (rule.id == "DOC005" || rule.id == "DOC006" || rule.id == "DOC009") {
                 finding.path = result.analyzedReadme;
             }
             findings.push_back(finding);

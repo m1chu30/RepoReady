@@ -83,6 +83,7 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
         result.envFiles.insert(toUtf8(relative));
     }
     if (folder.empty()) {
+        result.hasGitignore = result.hasGitignore || name == ".gitignore";
         result.hasReadme = result.hasReadme || stem == "readme";
         // Plain text has no reliable heading syntax, so only markup formats are analyzed.
         if (stem == "readme" && (extension == ".md" || extension == ".markdown" || extension == ".rst"
@@ -102,7 +103,7 @@ void classifyFile(const fs::path& file, const fs::path& relative, ScanResult& re
 
 ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
     std::error_code error;
-    if (!fs::is_directory(root, error)) {
+    if (!fs::is_directory(fs::symlink_status(root, error))) {
         throw std::invalid_argument("path is not an accessible directory");
     }
 

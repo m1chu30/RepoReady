@@ -12,6 +12,8 @@ int main() {
     result.hasCodeOfConduct = true;
     result.hasCi = true;
     result.hasCiTests = true;
+    result.hasGitignore = true;
+    result.hasCiBuild = true;
     result.languages["C++"] = 2;
     result.buildSystems = {"CMake", "a\"b\\c\n"};
 

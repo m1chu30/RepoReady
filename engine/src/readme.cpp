@@ -166,6 +166,7 @@ void analyzeReadme(const std::filesystem::path& file, const std::string& relativ
     std::string previous;
     std::string fence;  // non-empty while inside a fenced code block
     bool first = true;
+    bool hasText = false;
     while (std::getline(input, line)) {
         if (first && line.starts_with("\xEF\xBB\xBF")) {
             line.erase(0, 3);
@@ -176,6 +177,7 @@ void analyzeReadme(const std::filesystem::path& file, const std::string& relativ
         }
         const std::size_t start = line.find_first_not_of(' ');
         const std::string text = start == std::string::npos ? std::string{} : line.substr(start);
+        if (text.find_first_not_of(" \t") != std::string::npos) hasText = true;
 
         if (markdown && fence.empty() && !text.starts_with("```") && !text.starts_with("~~~")) {
             checkLinks(text, file.parent_path(), result);
@@ -199,6 +201,7 @@ void analyzeReadme(const std::filesystem::path& file, const std::string& relativ
         }
         previous = fence.empty() ? text : std::string{};
     }
+    if (result.analyzedReadme == relative) result.hasEmptyReadme = !hasText;
 }
 
 }  // namespace repoready

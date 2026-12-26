@@ -35,6 +35,7 @@ int main() {
     repoready::ScanResult code = result;
     code.brokenLinks.clear();
     code.buildSystems = {"CMake"};
+    code.hasCiBuild = true;
     const auto noCi = repoready::evaluate(code);
     code.hasCi = true;
     const auto noTests = repoready::evaluate(code);
