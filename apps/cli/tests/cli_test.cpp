@@ -71,6 +71,32 @@ int main() {
     std::ofstream(empty / ".repoready") << "disable = DOC001, DOC002\n";
     expectExit({"scan", path, "--fail-on", "warning"}, kExitSuccess, "disabled rules");
     expectExit({"scan", path, "--no-config", "--fail-on", "warning"}, kExitFindings, "--no-config");
+    expectExit({"init"}, kExitUsageError, "missing init path");
+    expectExit({"init", path, "--force"}, kExitUsageError, "bad init option");
+    expectExit({"init", report}, kExitUsageError, "init on file");
+    std::ofstream(empty / ".github") << "blocked";
+    expectExit({"init", path}, kExitUsageError, "invalid template parent");
+    if (std::filesystem::exists(empty / "CONTRIBUTING.md")) ++failures;
+    std::filesystem::remove(empty / ".github");
+    std::filesystem::create_directory(empty / "docs");
+    std::ofstream(empty / "docs/SECURITY.md") << "keep";
+    std::ofstream(empty / "CONTRIBUTING.md") << "mine";
+    std::ostringstream preview, created, repeated, errors;
+    if (repoready::cli::run({"init", path, "--dry-run"}, preview, errors) != kExitSuccess ||
+        preview.str().find("Would create .github/ISSUE_TEMPLATE/bug_report.md") == std::string::npos ||
+        std::filesystem::exists(empty / ".github") || std::filesystem::exists(empty / "CODE_OF_CONDUCT.md") ||
+        repoready::cli::run({"init", path}, created, errors) != kExitSuccess ||
+        std::filesystem::exists(empty / "SECURITY.md") ||
+        std::filesystem::file_size(empty / "CONTRIBUTING.md") != 4 ||
+        !std::filesystem::exists(empty / ".github/PULL_REQUEST_TEMPLATE.md") ||
+        !std::filesystem::exists(empty / ".github/ISSUE_TEMPLATE/feature_request.md") ||
+        !std::filesystem::exists(empty / ".github/ISSUE_TEMPLATE/bug_report.md") ||
+        !std::filesystem::exists(empty / "CODE_OF_CONDUCT.md") ||
+        repoready::cli::run({"init", path}, repeated, errors) != kExitSuccess ||
+        repeated.str() != "No files to create.\n") {
+        std::cerr << "init failed: " << errors.str();
+        ++failures;
+    }
     std::filesystem::remove_all(empty);
 
     // Characters outside the Windows ANSI code page must work: Polish and Cyrillic letters.

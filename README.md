@@ -36,6 +36,13 @@ of that severity or higher exists. This is useful in CI.
 Reports can be exported with `--format json`, `markdown` or `html`. Add
 `--output <file>` to save one; existing files are never overwritten.
 
+## Creating missing files
+
+Run `repoready init <path> --dry-run` to preview changes. Remove `--dry-run`
+to add missing contributing, security and conduct documents, two GitHub issue
+templates and a pull request template. Existing files are preserved. Review
+the generated text and add private contact addresses before committing.
+
 ## Rules
 
 | ID     | Checks for                                   |

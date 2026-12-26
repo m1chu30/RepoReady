@@ -5,6 +5,7 @@
 #include <fstream>
 #include <ostream>
 
+#include "repoready/init.hpp"
 #include "repoready/export.hpp"
 #include "repoready/report.hpp"
 #include "repoready/rules.hpp"
@@ -19,6 +20,7 @@ constexpr std::string_view kUsage =
     "\n"
     "Commands:\n"
     "  scan <path> [options]  Analyze a repository (read-only)\n"
+    "  init <path> [--dry-run] Add missing community files\n"
     "  rules                  List analysis rules\n"
     "  version                Show the RepoReady version\n"
     "  help                   Show this help\n"
@@ -157,6 +159,26 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
 
     const std::string_view command = args.front();
 
+    if (command == "init") {
+        if (args.size() < 2 || args.size() > 3 || args[1].empty() ||
+            args[1].starts_with("--") || (args.size() == 3 && args[2] != "--dry-run")) {
+            err << "Error: usage is 'repoready init <path> [--dry-run]'.\n";
+            return kExitUsageError;
+        }
+        try {
+            const bool preview = args.size() == 3;
+            const auto paths = initRepository(pathFromUtf8(args[1]), preview);
+            for (const auto& path : paths) {
+                out << (preview ? "Would create " : "Created ") << path << '\n';
+            }
+            if (paths.empty()) out << "No files to create.\n";
+            else if (!preview) out << "Review the templates and fill in contact details.\n";
+            return kExitSuccess;
+        } catch (const std::exception& error) {
+            err << "Error: " << error.what() << '\n';
+            return kExitUsageError;
+        }
+    }
     if (command == "scan") {
         return runScan(args, out, err);
     }
