@@ -2,8 +2,8 @@
 
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <ostream>
+#include <sstream>
 
 #include "repoready/init.hpp"
 #include "repoready/export.hpp"
@@ -21,6 +21,7 @@ constexpr std::string_view kUsage =
     "Commands:\n"
     "  scan <path> [options]  Analyze a repository (read-only)\n"
     "  init <path> [--dry-run] Add missing community files\n"
+    "  config <path>          Print rule definitions and disabled IDs as JSON\n"
     "  rules                  List analysis rules\n"
     "  version                Show the RepoReady version\n"
     "  help                   Show this help\n"
@@ -29,9 +30,22 @@ constexpr std::string_view kUsage =
     "  --format text|json|markdown|html  Output format (default: text)\n"
     "  --output <file>                Write the report to a new file\n"
     "  --no-config                    Ignore the .repoready file\n"
+    "  --progress                     Show entry counts on stderr\n"
     "  --fail-on error|warning|info   Exit with code 1 on findings of this severity or higher\n";
 
 void printResult(const ScanResult& result, std::ostream& out) {
+    const auto findings = evaluate(result);
+    const int value = score(findings);
+    std::size_t errors = 0, warnings = 0;
+    for (const auto& finding : findings) {
+        if (finding.severity == "error") ++errors;
+        if (finding.severity == "warning") ++warnings;
+    }
+    out << "RepoReady " << version() << "  |  Repository report\n"
+        << "Score: " << value << "/100  [" << std::string(value / 5, '#')
+        << std::string(20 - value / 5, '-') << "]\n"
+        << errors << " errors   " << warnings << " warnings   "
+        << findings.size() - errors - warnings << " info\n\n";
     out << "Files: " << result.fileCount << '\n'
         << "Directories: " << result.directoryCount << '\n'
         << "Skipped links: " << result.skippedLinks << '\n'
@@ -46,12 +60,10 @@ void printResult(const ScanResult& result, std::ostream& out) {
     }
     out << "README: " << (result.hasReadme ? "found" : "missing") << '\n'
         << "LICENSE: " << (result.hasLicense ? "found" : "missing") << '\n';
-    const std::vector<Rule> findings = evaluate(result);
-    out << "Score: " << score(findings) << "/100\n";
     for (const std::string& id : result.disabledRules) {
         out << "Disabled by .repoready: " << id << '\n';
     }
-    out << "Findings:\n";
+    out << (findings.empty() ? "\nNo findings.\n" : "\nFindings:\n");
     for (const Rule& rule : findings) {
         out << "  [" << rule.severity << "] " << rule.id << ": " << rule.description << '\n'
             << "    Path: " << rule.path << '\n'
@@ -81,7 +93,11 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
     ScanOptions options;
     std::vector<std::string_view> pairs;  // options that take a value
     for (std::size_t i = 2; i < args.size(); ++i) {
-        if (args[i] == "--no-config") {
+        if (args[i] == "--progress" && !options.onProgress) {
+            options.onProgress = [&err](std::size_t n) {
+                err << "\rScanned " << n << " entries" << std::flush;
+            };
+        } else if (args[i] == "--no-config" && options.useConfig) {
             options.useConfig = false;
         } else {
             pairs.push_back(args[i]);
@@ -101,27 +117,15 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         }
     }
     if (!valid) {
-        err << "Error: usage is 'repoready scan <path> [--format text|json|markdown|html] [--output <file>] [--fail-on error|warning|info] [--no-config]'.\n";
+        err << "Error: usage is 'repoready scan <path> [--format text|json|markdown|html] [--output <file>] [--fail-on error|warning|info] [--no-config] [--progress]'.\n";
         return kExitUsageError;
     }
     try {
+        if (options.onProgress) err << "Scanning..." << std::flush;
         const ScanResult result = scanRepository(pathFromUtf8(args[1]), options);
-        std::ofstream file;
-        if (!output.empty()) {
-            const std::filesystem::path target = pathFromUtf8(output);
-            // Existing files and links are never overwritten.
-            std::error_code error;
-            if (std::filesystem::symlink_status(target, error).type() != std::filesystem::file_type::not_found) {
-                err << "Error: output file already exists or cannot be checked.\n";
-                return kExitUsageError;
-            }
-            file.open(target, std::ios::binary);
-            if (!file) {
-                err << "Error: cannot create the output file.\n";
-                return kExitUsageError;
-            }
-        }
-        std::ostream& report = output.empty() ? out : file;
+        if (options.onProgress) err << (result.truncated ? " (limit reached)\n" : " (done)\n");
+        std::ostringstream buffer;
+        std::ostream& report = output.empty() ? out : buffer;
         if (format == "json") {
             report << toJson(result) << '\n';
         } else if (format == "markdown") {
@@ -131,7 +135,9 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         } else {
             printResult(result, report);
         }
-        if (!report.flush()) {
+        if (!output.empty()) {
+            writeNewFile(pathFromUtf8(output), buffer.str());
+        } else if (!report.flush()) {
             err << "Error: cannot write the report.\n";
             return kExitUsageError;
         }
@@ -158,6 +164,19 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
     }
 
     const std::string_view command = args.front();
+    if (command == "config") {
+        if (args.size() != 2 || args[1].empty()) {
+            err << "Error: usage is 'repoready config <path>'.\n";
+            return kExitUsageError;
+        }
+        try {
+            out << configJson(pathFromUtf8(args[1])) << '\n';
+            return kExitSuccess;
+        } catch (const std::exception& error) {
+            err << "Error: " << error.what() << '\n';
+            return kExitUsageError;
+        }
+    }
 
     if (command == "init") {
         if (args.size() < 2 || args.size() > 3 || args[1].empty() ||

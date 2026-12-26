@@ -97,7 +97,9 @@ bool directoryExists(const fs::path& path) {
     return true;
 }
 
-void createFile(const fs::path& path, std::string_view text) {
+}  // namespace
+
+void writeNewFile(const fs::path& path, std::string_view text) {
     // Exclusive creation also protects files added after the preview check.
 #ifdef _WIN32
     std::FILE* file = nullptr;
@@ -110,8 +112,6 @@ void createFile(const fs::path& path, std::string_view text) {
     if (std::fclose(file) != 0 || written != text.size())
         throw std::runtime_error("Incomplete write to " + path.filename().string());
 }
-}  // namespace
-
 std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
     if (root.empty()) throw std::invalid_argument("Missing repository path.");
     const auto base = fs::absolute(root);
@@ -146,7 +146,7 @@ std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
                     directoryExists(issues);
                 }
             }
-            createFile(target, item.content);
+            writeNewFile(target, item.content);
         }
         result.emplace_back(item.path);
     }

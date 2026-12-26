@@ -132,10 +132,12 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
         }
 
         while (it != fs::directory_iterator{}) {
-            if (visited++ >= options.maxEntries) {
+            if (visited >= options.maxEntries) {
                 result.truncated = true;
-                return result;
+                break;
             }
+            ++visited;
+            if (options.onProgress && visited % 512 == 0) options.onProgress(visited);
 
             const fs::file_type type = it->symlink_status(error).type();
             if (error) {
@@ -167,9 +169,11 @@ ScanResult scanRepository(const fs::path& root, const ScanOptions& options) {
                 break;
             }
         }
+        if (result.truncated) break;
         atRoot = false;
     }
 
+    if (options.onProgress) options.onProgress(visited);
     if (!result.envFiles.empty()) {
         if (const auto tracked = findTracked(root, result.envFiles)) {
             for (const std::string& path : result.envFiles) {

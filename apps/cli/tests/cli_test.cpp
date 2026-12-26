@@ -69,6 +69,16 @@ int main() {
         ++failures;
     }
     std::ofstream(empty / ".repoready") << "disable = DOC001, DOC002\n";
+    std::ostringstream settings, data, progress;
+    if (repoready::cli::run({"config", path}, settings, progress) != kExitSuccess ||
+        settings.str().find("\"disabledRules\":[\"DOC001\",\"DOC002\"]") == std::string::npos ||
+        repoready::cli::run({"scan", path, "--format", "json", "--progress"}, data, progress) != kExitSuccess ||
+        progress.str().find("(done)") == std::string::npos || data.str().find("Scanned ") != std::string::npos ||
+        !data.str().starts_with("{\"schemaVersion\"")) {
+        std::cerr << "Unexpected progress or configuration output\n";
+        ++failures;
+    }
+    expectExit({"config"}, kExitUsageError, "missing config path");
     expectExit({"scan", path, "--fail-on", "warning"}, kExitSuccess, "disabled rules");
     expectExit({"scan", path, "--no-config", "--fail-on", "warning"}, kExitFindings, "--no-config");
     expectExit({"init"}, kExitUsageError, "missing init path");
@@ -100,8 +110,9 @@ int main() {
     std::filesystem::remove_all(empty);
 
     // Characters outside the Windows ANSI code page must work: Polish and Cyrillic letters.
-    const auto unicode = std::filesystem::temp_directory_path()
+    auto unicode = std::filesystem::temp_directory_path()
         / std::filesystem::path(u8"repoready_\u017c\u00f3\u0142\u0107_\u043f");
+    unicode += std::to_string(stamp);
     std::filesystem::create_directories(unicode);
     const std::string unicodePath = utf8(unicode);
     const std::string unicodeReport = utf8(unicode / std::filesystem::path(u8"raport_\u0105.json"));
