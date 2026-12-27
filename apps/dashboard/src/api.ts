@@ -2,12 +2,14 @@ import type { Finding } from "./findings.ts";
 import type { Snapshot } from "./overview.ts";
 
 export async function historyList(): Promise<{ enabled: boolean; items: Snapshot[] }> {
+  if (typeof window !== "undefined" && window.electronAPI) return window.electronAPI.history();
   const response = await fetch("/api/history", { cache: "no-store" });
   if (!response.ok) throw new Error("Scan history is unavailable.");
   return response.json();
 }
 
 export async function snapshot(id: number): Promise<Report> {
+  if (typeof window !== "undefined" && window.electronAPI) return window.electronAPI.snapshot(id);
   const response = await fetch("/api/history/" + id);
   if (!response.ok) throw new Error("This saved report is no longer available.");
   return response.json();
@@ -29,6 +31,14 @@ export async function scanRepository(
   saved?: (id: number) => void,
   options: { saveHistory?: boolean; useConfig?: boolean } = {},
 ): Promise<Report> {
+  if (typeof window !== "undefined" && window.electronAPI) {
+    const { report, id } = await window.electronAPI.scan({
+      saveHistory: options.saveHistory ?? true,
+      useConfig: options.useConfig ?? true,
+    });
+    if (id !== undefined) saved?.(id);
+    return report;
+  }
   let response: Response;
   let body: unknown;
   try {

@@ -1,0 +1,21 @@
+{
+  "name": "@repoready/desktop",
+  "productName": "RepoReady",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/apps/desktop/src/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && npm run build -w @repoready/dashboard -- --mode desktop --base ./ --outDir ../desktop/dist/ui --emptyOutDir",
+    "smoke": "node test/run-smoke.cjs",
+    "start": "node launch.cjs .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "typescript": "7.0.2",
+    "@types/node": "26.6.11"
+  }
+}
