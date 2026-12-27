@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { test, type TestContext } from "node:test";
+import { ScanHistory } from "../../server/src/history.ts";
+import { resolveCli, scan } from "../src/engine.ts";
+import { createService } from "../src/service.ts";
+
+const root = resolve(import.meta.dirname, "../../..");
+const settings = { saveHistory: true, useConfig: true };
+function setup(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "repoready-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("packaged CLI uses resources/bin and ignores environment overrides", t => {
+  const dir = setup(t);
+  assert.throws(() => resolveCli(root, dir, true, process.execPath), /missing/);
+  mkdirSync(join(dir, "bin"));
+  const file = join(dir, "bin", process.platform === "win32" ? "repoready.exe" : "repoready");
+  writeFileSync(file, "");
+  assert.equal(resolveCli(root, dir, true, process.execPath), file);
+  assert.equal(resolveCli(root, dir, false, process.execPath), process.execPath);
+});
+
+test("cancelled selection, invalid IPC and missing tools are handled", async t => {
+  const root = setup(t);
+  const signal = new AbortController().signal;
+  const api = createService({ root, signal, packaged: false, resources: root,
+    select: async () => undefined, destination: async () => undefined });
+  assert.equal(await api.selectRepository(), null);
+  await assert.rejects(api.scan(settings), /Select a repository/);
+  await assert.rejects(api.snapshot(-1), /Invalid scan ID/);
+  await assert.rejects(api.exportReport("json"), /Invalid export/);
+  await assert.rejects(scan(join(root, "missing"), root, true, signal), /Could not start/);
+});
+
+test("native scan, history reopen, opt-out and exports", async t => {
+  if (!process.env.REPOREADY_CLI) {
+    try { resolveCli(root, "", false); }
+    catch { return t.skip("Build the CLI to run this integration test."); }
+  }
+  let history: ScanHistory;
+  t.after(() => history?.close());
+  const dir = setup(t);
+  const folder = join(dir, "Repo \u0141\u00f3d\u017a & spaces");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "README.md"), "# Test");
+  writeFileSync(join(folder, ".repoready"), "disable = DOC002\n");
+  const file = join(dir, "history.sqlite");
+  history = new ScanHistory(file);
+  const open = () => createService({
+    root, history, signal: new AbortController().signal, packaged: false, resources: dir,
+    select: async () => folder, destination: async ext => join(dir, "export." + ext),
+  });
+  const api = open();
+  assert.equal(await api.selectRepository(), folder);
+  const { report, id } = await api.scan(settings);
+  assert.ok(id);
+  assert.equal(report.findings.some(f => f.ruleId === "DOC002"), false);
+  await assert.rejects(api.scan(settings), /Select a repository/);
+  await api.selectRepository();
+  const next = await api.scan({ saveHistory: false, useConfig: false });
+  assert.equal(next.id, undefined);
+  assert.ok(next.report.findings.some(f => f.ruleId === "DOC002"));
+  history.close();
+  history = new ScanHistory(file);
+  const restored = open();
+  const { items } = await restored.history();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].path, folder);
+  assert.equal(items[0].score, report.score);
+  assert.deepEqual(await restored.snapshot(id), report);
+  assert.ok(await restored.exportReport("json"));
+  assert.ok(await restored.exportReport("markdown"));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "export.json"), "utf8")), report);
+  assert.match(readFileSync(join(dir, "export.md"), "utf8"), /RepoReady report/);
+  await assert.rejects(restored.exportReport("json"), /already exists/);
+});

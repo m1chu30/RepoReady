@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sample, trend } from "../src/overview.ts";
+import { trend } from "../src/overview.ts";
+
+import type { Report } from "../src/api.ts";
+
+const sample: Report = { files: 1, directories: 1, truncated: false, languages: {}, buildSystems: [], findings: [] };
 
 test("chart includes at most seven complete scores through the selected scan in chronological order", () => {
   const history = Array.from({ length: 12 }, (_, i) => ({

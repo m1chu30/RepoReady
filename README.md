@@ -60,6 +60,30 @@ of that severity or higher exists. This is useful in CI.
 Reports can be exported with `--format json`, `markdown` or `html`. Add
 `--output <file>` to save one; existing files are never overwritten.
 
+## Compare two scans
+
+From a RepoReady source checkout with Node.js 24.12 or newer, save two
+JSON reports for the same project outside the scanned directory. Use the
+same engine version and disabled rules for both scans.
+
+```powershell
+$cli = ".\build\windows\apps\cli\Debug\repoready.exe"
+& $cli scan C:\projects\my-app --format json --output before.json
+# Make changes in my-app, then scan it again.
+& $cli scan C:\projects\my-app --format json --output after.json
+npm run compare -- before.json after.json --fail-on-new
+```
+
+The comparison shows the score difference and groups findings by rule ID
+and relative path. A new path counts as a new finding. A change to severity
+or description appears under **Changed**. Reports do not identify the
+repository, so check that both files belong to the same project.
+
+By default, a successful comparison exits with 0. With `--fail-on-new`,
+new findings or increases in severity return 1 even if the score stayed
+the same. Invalid reports, duplicate finding keys, incomplete scans,
+unreadable entries and incompatible settings return 2.
+
 ## Creating missing files
 
 Run `repoready init <path> --dry-run` to list skipped templates and see

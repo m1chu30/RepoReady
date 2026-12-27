@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useRef, useState, type SubmitEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { scanRepository, historyList, snapshot, type Report } from "./api.ts";
-import { sample, sampleTrend, trend, type Snapshot } from "./overview.ts";
+import { trend, type Snapshot } from "./overview.ts";
 import { toJson, toMarkdown } from "./export.ts";
 import { Icon } from "./Icon.tsx";
 import { Results } from "./Results.tsx";
@@ -22,11 +22,17 @@ function download(report: Report, json: boolean) {
   setTimeout(() => URL.revokeObjectURL(link.href), 0);
 }
 
+const desktop = window.electronAPI;
+const message = (e: unknown) => e instanceof Error
+  ? e.message.replace(/^Error invoking remote method .+?: Error: /, "")
+  : "Operation failed.";
+
 function App() {
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [view, setView] = useState<View>();
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
+  const [initializing, setInitializing] = useState(true);
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
   const [enabled, setEnabled] = useState(true);
@@ -44,15 +50,19 @@ function App() {
         if (!active) return;
         setEnabled(enabled);
         setHistory(items);
+        if (!enabled && desktop) setNotice("History unavailable. Scans will not be saved.");
         if (items.length) {
           const first = items[0];
           const report = await snapshot(first.id);
           if (active) setView({ path: first.path, id: first.id, report });
         }
       } catch {
-        if (active) setNotice("Could not load scan history. Showing sample data.");
+        if (active) setNotice("Could not load scan history.");
       } finally {
-        if (active) setBusy(false);
+        if (active) {
+          setBusy(false);
+          setInitializing(false);
+        }
       }
     }
     void init();
@@ -73,7 +83,7 @@ function App() {
 
   async function load(folder: string, item?: Snapshot) {
     setBusy(true);
-    setNotice("");
+    setNotice(desktop && !enabled ? "History unavailable. Scans will not be saved." : "");
     setError("");
     try {
       let id = item?.id;
@@ -102,7 +112,8 @@ function App() {
       setView({ path: folder, id, report });
       modal.current?.close();
     } catch (e) {
-      setError((e as Error).message);
+      if (modal.current?.open) setError(message(e));
+      else setNotice(message(e));
     } finally {
       setBusy(false);
     }
@@ -113,65 +124,74 @@ function App() {
     if (!clean.trim()) return setError("Enter a repository folder.");
     if (!busy) void load(clean);
   }
-  const report = view?.report ?? sample;
-  const points = view ? trend(history, view.path, view.id, report) : sampleTrend;
-  const title = view ? view.path.split(/[\\/]/).filter(Boolean).at(-1) || view.path : "example-app";
+  async function choose() {
+    if (!desktop) return open("scan");
+    try {
+      const folder = await desktop.selectRepository();
+      if (folder) await load(folder);
+    } catch (e) {
+      setNotice(message(e));
+    }
+  }
+  async function exportView(json: boolean) {
+    if (!view) return;
+    setError("");
+    try {
+      if (desktop) {
+        if (!(await desktop.exportReport(json ? "json" : "markdown"))) return;
+      } else download(view.report, json);
+      modal.current?.close();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const title = view ? view.path.split(/[\\/]/).filter(Boolean).at(-1) || view.path : "Select a repository";
   return (
     <div className={light ? "shell light" : "shell"}>
-      <aside>
+      <header className="topbar">
         <div className="brand">
           <img src={logo} alt="" />
           RepoReady
+          <small>{desktop ? "Desktop" : "v" + version}</small>
         </div>
         <nav>
-          <a href="#dashboard" aria-current="page">
-            <Icon name="dashboard" /> Dashboard
-          </a>
-          <button disabled={busy} onClick={() => open("scan")}>
-            <Icon name="scan" /> Scan
-          </button>
           <button disabled={busy} onClick={() => open("history")}>
-            <Icon name="history" /> History
+            <Icon name="history" size={15} /> History
           </button>
           <button disabled={busy} onClick={() => open("settings")}>
-            <Icon name="settings" /> Settings
+            <Icon name="settings" size={15} /> Settings
           </button>
-        </nav>
-        <span className="version">v{version}</span>
-      </aside>
-      <main id="dashboard">
-        <header>
-          <div>
-            <h1>Dashboard</h1>
-            <p>Analyze your repository and get detailed insights.</p>
-          </div>
           <button
-            className="theme"
             onClick={() => setLight(!light)}
             aria-label={light ? "Use dark theme" : "Use light theme"}
           >
-            <Icon name={light ? "moon" : "sun"} size={22} />
+            <Icon name={light ? "moon" : "sun"} size={15} />
           </button>
-        </header>
-        {busy && !view && !modal.current?.open ? (
+        </nav>
+      </header>
+      <main id="dashboard">
+        {initializing ? (
           <p role="status">Loading dashboard…</p>
         ) : (
           <>
             <div className="actions">
-              <div className="repo" title={view?.path}>
-                <Icon name="folder" />
-                <b>{title}</b>
-                {!view && <small>Sample data</small>}
+              <div className="repo">
+                <h1>{title}</h1>
+                <p title={view?.path}>{view ? view.path : "Scan a local folder to see its quality score and findings."}</p>
               </div>
-              <button className="secondary" onClick={() => open("export")} disabled={busy}>
-                <Icon name="download" size={16} /> Export
+              <button className="secondary" onClick={() => open("export")} disabled={busy || !view}>
+                <Icon name="download" size={15} /> Export
               </button>
-              <button className="primary" onClick={() => open("scan")} disabled={busy}>
-                <Icon name="scan" size={17} /> New scan
+              <button className="primary" onClick={choose} disabled={busy}>
+                <Icon name="scan" size={15} /> {desktop ? "Select Repository" : "New scan"}
               </button>
             </div>
             {notice && <p role="status">{notice}</p>}
-            <Results key={view ? view.path + ":" + view.id : "sample"} report={report} points={points} />
+            {busy && desktop && <p role="status">Scanning repository…</p>}
+            {view && (
+              <Results key={view.path + ":" + view.id} report={view.report}
+                points={trend(history, view.path, view.id, view.report)} />
+            )}
           </>
         )}
         <dialog
@@ -238,7 +258,7 @@ function App() {
           )}
           {panel === "history" &&
             (!enabled ? (
-              <p>History is disabled on the server.</p>
+              <p>History is unavailable.</p>
             ) : history.length ? (
               history.map((item) => (
                 <button key={item.id} className="saved" disabled={busy} onClick={() => load(item.path, item)}>
@@ -255,15 +275,12 @@ function App() {
             ))}
           {panel === "export" && (
             <>
-              <p>{view ? title : "Sample report"} · All findings</p>
+              <p>{title} · All findings</p>
               {[true, false].map((json) => (
                 <button
                   className="saved"
                   key={String(json)}
-                  onClick={() => {
-                    download(report, json);
-                    modal.current?.close();
-                  }}
+                  onClick={() => exportView(json)}
                 >
                   {json ? "Export JSON" : "Export Markdown"}
                   <Icon name="download" />
