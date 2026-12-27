@@ -152,7 +152,7 @@ function App() {
         <div className="brand">
           <img src={logo} alt="" />
           RepoReady
-          <small>{desktop ? "Desktop" : "v" + version}</small>
+          <small>{desktop ? "Desktop" : "Web"} &middot; v{version}</small>
         </div>
         <nav>
           <button disabled={busy} onClick={() => open("history")}>

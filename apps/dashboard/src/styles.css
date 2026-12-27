@@ -93,8 +93,9 @@ form input { display: block; width: 100%; margin: 6px 0 14px; padding: 9px 11px;
   .overview { gap: 16px; }
   input[type="search"] { width: 100%; }
 }
-@media (max-width: 420px) {
-  .brand small { display: none; }
+@media (max-width: 500px) {
+  .brand { flex-wrap: wrap; column-gap: 5px; row-gap: 0; }
+  .brand small { width: 100%; padding-left: 27px; white-space: nowrap; font-size: 11px; }
   .topbar, main { padding-inline: 12px; }
 }
 
