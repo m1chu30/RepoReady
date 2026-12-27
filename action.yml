@@ -1,5 +1,8 @@
-name: RepoReady
+name: RepoReady Quality Analyzer
 description: Check project documentation, CI and repository hygiene using the RepoReady C++ engine
+branding:
+  icon: 'check-circle'
+  color: 'purple'
 inputs:
   path:
     description: Repository directory relative to the workspace
