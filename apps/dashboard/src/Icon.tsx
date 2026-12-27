@@ -6,6 +6,7 @@ const paths = {
   history: "M3 4v6h6M3 10a9 9 0 1 1 1.8 7.5M12 7v5l3 2",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6",
   sun: "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4",
   folder: "M3 19V5h7l2 3h9v11z",
   down: "m6 9 6 6 6-6",
   right: "m9 6 6 6-6 6",
