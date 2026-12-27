@@ -1,0 +1,36 @@
+name: Publish tested desktop beta
+on:
+  push:
+    branches: [release/desktop-beta-1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'm1chu30/RepoReady'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: RepoReady-Windows-x64
+          run-id: 52167265405
+          github-token: ${{ github.token }}
+      - name: Verify and publish Windows beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: m1chu30/RepoReady
+        run: |
+          set -eu
+          exe=RepoReady-Setup-0.2.0-x64.exe
+          echo "6a1b103a88484ce5eeb2f166c3c2908d475e77fe95b0e055f44b8b384f4fcc08  $exe" | sha256sum -c -
+          sha256sum "$exe" > "$exe.sha256"
+          cat > notes.md <<'END'
+          **Windows x64 desktop beta** · Download `RepoReady-Setup-0.2.0-x64.exe` below. No separate Node.js or C++ installation is required.
+
+          Select a local repository to check documentation, CI and repository hygiene. Review the quality score, filter findings, compare recent scores and export JSON or Markdown. Scan history is stored locally and can be disabled in Settings.
+
+          **Before installing** — This beta is unsigned. Windows may display an unknown publisher warning. Verify the SHA-256 checksum against the attached file. The app displays v0.2.0 internally.
+
+          Please report bugs in Issues with your Windows version and steps to reproduce. Remove private paths and sensitive repository details before sharing reports.
+          END
+          gh release create desktop-v0.2.0-beta.1 "$exe" "$exe.sha256" --target d0cadedc0ad92b7502cbbd50f46127e042c29ec4 --prerelease --title "RepoReady Desktop v0.2.0 Beta 1 for Windows" --notes-file notes.md
