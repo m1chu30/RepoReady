@@ -1,0 +1,54 @@
+name: Test installed desktop
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/test-installed.yml"
+      - "scripts/check-installed.cjs"
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        description: Windows installer run ID
+permissions:
+  contents: read
+  actions: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: RepoReady-Windows-x64
+          path: build/incoming
+          run-id: ${{ inputs.run_id || '52167265405' }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install --prefix build/runner --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+      - name: Install and exercise desktop
+        shell: pwsh
+        run: |
+          $exe = Get-Item build/incoming/*-x64.exe
+          $hash = (Get-FileHash $exe.FullName).Hash
+          if ($hash -ne (Get-Content ($exe.FullName + '.sha256') -Raw).Split(' ')[0]) { throw "Checksum mismatch" }
+          Write-Host "Installer SHA256 $hash"
+          $dest = Join-Path $env:RUNNER_TEMP 'Installed RepoReady'
+          $install = Start-Process -FilePath $exe.FullName -ArgumentList "/S /currentuser /D=$dest" -Wait -PassThru
+          if ($install.ExitCode) { throw "Install failed" }
+          node scripts/check-installed.cjs "$dest\RepoReady.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          $remove = Get-Item "$dest\Uninstall*.exe"
+          $result = Start-Process -FilePath $remove.FullName -ArgumentList '/S /currentuser' -PassThru -Wait
+          if ($result.ExitCode -or (Test-Path "$dest\RepoReady.exe")) { throw "Uninstall failed" }
+          Write-Host "Uninstall OK"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-evidence
+          path: build/evidence
+          retention-days: 7
