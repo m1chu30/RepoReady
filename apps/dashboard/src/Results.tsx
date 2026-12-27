@@ -34,19 +34,56 @@ function History({ points }: { points: Point[] }) {
 type Finding = Report["findings"][number];
 const levelOf = (f: Finding) => levels.find((s) => s === f.severity) ?? "info";
 
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Electron denies clipboard permission; this path still works from a click.
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  }
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [status, setStatus] = useState("Copy suggestion");
+  return (
+    <button
+      className="copy"
+      aria-live="polite"
+      onClick={async () => {
+        setStatus((await copyText(text)) ? "Copied ✓" : "Copy failed");
+        setTimeout(() => setStatus("Copy suggestion"), 2000);
+      }}
+    >
+      {status}
+    </button>
+  );
+}
+
 function Detail({ finding: f, className }: { finding: Finding; className: string }) {
   const level = levelOf(f);
   return (
     <article className={"detail " + className}>
-      <span className={"severity " + level}>
-        <Icon name={level} size={14} /> {labels[level]}
-      </span>
+      <header>
+        <span className={"severity " + level}>
+          <Icon name={level} size={14} /> {labels[level]}
+        </span>
+        <span className="rule">{f.ruleId}</span>
+      </header>
       <h3>{f.description}</h3>
       <code>{f.path}</code>
       <p>{f.explanation}</p>
-      <h4>How to fix</h4>
-      <p className="fix">{f.resolution}</p>
-      <small>{f.ruleId}</small>
+      <div className="fix">
+        <h4>How to fix</h4>
+        <p>{f.resolution}</p>
+        <CopyButton key={f.ruleId + f.path} text={f.resolution} />
+      </div>
     </article>
   );
 }
@@ -83,6 +120,10 @@ export function Results({ report, points }: { report: Report; points: Point[] })
   for (const f of report.findings) byPath.set(f.path, [...(byPath.get(f.path) ?? []), f]);
   const hotspots = [...byPath].sort((a, b) => b[1].length - a[1].length).slice(0, 4);
   const languages = Object.entries(report.languages).sort((a, b) => b[1] - a[1]);
+  const previous = points.at(-2);
+  const delta = previous ? points[points.length - 1]!.score - previous.score : undefined;
+  const most = hotspots[0]?.[1].length ?? 1;
+  const total = languages.reduce((sum, [, n]) => sum + n, 0);
   return (
     <>
       {report.truncated && <p role="alert">Entry limit reached. This report is incomplete.</p>}
@@ -99,7 +140,25 @@ export function Results({ report, points }: { report: Report; points: Point[] })
             ))}
           </div>
         </div>
-        <History points={points} />
+        <div className="trend">
+          <History points={points} />
+          <dl className="stats">
+            <div>
+              <dt>Files scanned</dt>
+              <dd>{report.files}</dd>
+            </div>
+            <div>
+              <dt>Directories</dt>
+              <dd>{report.directories}</dd>
+            </div>
+            <div>
+              <dt>Last scan delta</dt>
+              <dd className={delta === undefined || delta === 0 ? "" : delta > 0 ? "up" : "down"}>
+                {delta === undefined ? "—" : (delta > 0 ? "+" : "") + delta + " pp"}
+              </dd>
+            </div>
+          </dl>
+        </div>
       </section>
       <div className="insights">
         <section>
@@ -113,12 +172,16 @@ export function Results({ report, points }: { report: Report; points: Point[] })
                 setQuery(path);
               }}
             >
+              <Icon name="file" size={15} />
               <code>{path}</code>
-              <span className="marks">
-                {list.map((f, i) => (
-                  <i key={i} className={levelOf(f)} />
-                ))}
+              <span className="marks" aria-hidden="true">
+                <span style={{ width: (list.length / most) * 100 + "%" }}>
+                  {list.map((f, i) => (
+                    <i key={i} className={levelOf(f)} />
+                  ))}
+                </span>
               </span>
+              <b>{list.length}</b>
             </button>
           ))}
           {!hotspots.length && <p>No files have findings.</p>}
@@ -134,7 +197,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
             {languages.map(([name, n]) => (
               <li key={name}>
                 <i />
-                {name} <small>{n}</small>
+                {name} <small>{Math.round((n / total) * 100)}% · {n}</small>
               </li>
             ))}
           </ul>
@@ -231,7 +294,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
       <details className="meta">
         <summary>
           <Icon name="folder" />
-          Repository details · {report.files} files · {report.directories} directories
+          Repository details
           <Icon name="down" />
         </summary>
         <p>

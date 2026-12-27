@@ -15,7 +15,9 @@ async function start() {
   const ui = resolve(import.meta.dirname, "../../../ui/index.html");
   const win = new BrowserWindow({
     width: 1190, height: 820, minWidth: 660, minHeight: 480,
-    backgroundColor: "#161719", autoHideMenuBar: true,
+    backgroundColor: "#090a0f", autoHideMenuBar: true,
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#00000000", symbolColor: "#8b8e99", height: 47 },
     webPreferences: {
       preload: join(import.meta.dirname, "preload.cjs"),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
