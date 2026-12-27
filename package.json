@@ -4,6 +4,7 @@
   "license": "MIT",
   "workspaces": ["apps/server", "apps/dashboard"],
   "scripts": {
+    "compare": "node scripts/compare.mjs",
     "start": "npm run start -w apps/server",
     "dashboard": "npm run dev -w apps/dashboard",
     "test": "npm run test --workspaces",
