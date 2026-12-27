@@ -23,7 +23,6 @@ async function pack() {
     directories: { output },
     electronVersion: devDependencies.electron,
     electronDist: dirname(require("electron")),
-    toolsets: { nsis: "1.2.1" },
     asar: true,
     npmRebuild: false,
     files: ["dist/apps/**/*.js", "dist/apps/**/*.cjs", "dist/ui/**/*"],
@@ -62,4 +61,4 @@ async function pack() {
   console.log("Installer:", file, "\nSHA256:", digest);
 }
 
-pack().catch(error => { console.error(error); process.exitCode = 1; });
+pack().catch(error => { console.error(error); process.exit(1); });
