@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { parseReport, type ScanReport } from "../../server/src/engine.ts";
 
 export function resolveCli(root: string, resources: string, packaged: boolean, override?: string) {
@@ -8,8 +8,8 @@ export function resolveCli(root: string, resources: string, packaged: boolean, o
   const candidates = packaged ? [join(resources, "bin", name)] : override ? [override] :
     ["windows/apps/cli/Release", "windows/apps/cli/Debug", "ninja/apps/cli", "apps/cli/Release",
       "apps/cli/Debug", "apps/cli"].map(dir => join(root, "build", dir, name));
-  const file = candidates.find(path => isAbsolute(path) && existsSync(path));
-  if (!file) throw new Error(packaged ? "RepoReady CLI missing from resources/bin." :
+  const file = candidates.find(path => isAbsolute(path) && statSync(path, { throwIfNoEntry: false })?.isFile());
+  if (!file) throw new Error(packaged ? "RepoReady CLI missing from resources/bin. Reinstall RepoReady or check antivirus quarantine." :
     "Build the RepoReady CLI first or set REPOREADY_CLI to the absolute executable path.");
   return file;
 }
@@ -19,7 +19,7 @@ export function scan(executable: string, folder: string, useConfig: boolean, sig
     const args = ["scan", folder, "--format", "json"];
     if (!useConfig) args.push("--no-config");
     const child = spawn(executable, args, {
-      shell: false, windowsHide: true, signal, stdio: ["ignore", "pipe", "pipe"],
+      cwd: dirname(executable), shell: false, windowsHide: true, signal, stdio: ["ignore", "pipe", "pipe"],
     });
     let failure = "";
     const stop = (message: string) => {
@@ -39,9 +39,10 @@ export function scan(executable: string, folder: string, useConfig: boolean, sig
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       stderr += chunk.slice(0, 2048 - stderr.length);
     });
-    child.on("error", () => {
+    child.on("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
-      reject(new Error(signal.aborted ? "Scan cancelled." : "Could not start the RepoReady CLI."));
+      const reason = error.code === "ENOENT" ? " The executable is missing. Check the installation." : "";
+      reject(new Error(signal.aborted ? "Scan cancelled." : "Could not start the RepoReady CLI." + reason));
     });
     child.once("close", code => {
       clearTimeout(timer);

@@ -5,6 +5,7 @@ import { ScanHistory } from "../../server/src/history.ts";
 import { createService } from "./service.ts";
 
 app.setName("RepoReady");
+if (process.platform === "win32") app.setAppUserModelId("com.m1chu30.repoready");
 const lifetime = new AbortController();
 let history: ScanHistory | undefined;
 app.on("before-quit", () => lifetime.abort());
@@ -46,7 +47,8 @@ async function start() {
     });
   }
   const api = createService({
-    root: resolve(app.getAppPath(), "../.."), resources: process.resourcesPath,
+    root: app.isPackaged ? process.resourcesPath : resolve(app.getAppPath(), "../.."),
+    resources: process.resourcesPath,
     packaged: app.isPackaged, signal: lifetime.signal, history,
     async select() {
       const result = await dialog.showOpenDialog(win, {
