@@ -4,6 +4,8 @@
   "license": "MIT",
   "workspaces": ["apps/server", "apps/dashboard", "apps/desktop"],
   "scripts": {
+    "dist": "npm run build:engine:win && npm run build:desktop && node apps/desktop/dist-win.cjs",
+    "build:engine:win": "cmake -S . -B build/win-dist -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTING=OFF && cmake --build build/win-dist --config Release --target repoready_cli --parallel 1 -- /nr:false",
     "desktop": "npm run build:desktop && npm run start -w @repoready/desktop",
     "build:desktop": "npm run build -w @repoready/desktop",
     "compare": "node scripts/compare.mjs",

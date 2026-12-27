@@ -1,0 +1,48 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm run dist
+      - name: Verify installed engine and desktop files
+        shell: pwsh
+        run: |
+          $setup = Get-Item out/windows/RepoReady-Setup-*-x64.exe
+          if (!$setup -or $setup.Count -ne 1) { throw "Expected one Windows installer" }
+          $expected = (Get-Content ($setup.FullName + ".sha256") -Raw).Split(" ")[0]
+          if ((Get-FileHash $setup.FullName -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
+          $dest = Join-Path $env:RUNNER_TEMP 'RepoReady Test'
+          $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S /currentuser /D=$dest" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed" }
+          foreach ($file in 'RepoReady.exe','resources/app.asar','resources/bin/repoready.exe') {
+            if (!(Test-Path -LiteralPath (Join-Path $dest $file) -PathType Leaf)) { throw "Missing $file" }
+          }
+          $env:Path = "$env:SystemRoot\System32"
+          $report = & "$dest\resources\bin\repoready.exe" scan "$env:GITHUB_WORKSPACE\engine" --format json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $report.schemaVersion -ne 1 -or $report.files -lt 1) { throw "Invalid scan" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RepoReady-Windows-x64
+          path: |
+            out/windows/RepoReady-Setup-*-x64.exe
+            out/windows/RepoReady-Setup-*-x64.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
