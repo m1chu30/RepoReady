@@ -92,10 +92,10 @@ form input { display: block; width: 100%; margin: 6px 0 14px; padding: 9px 11px;
   .detail.inline { display: block; padding: 16px; border-bottom: 1px solid var(--line); }
   .overview { gap: 16px; }
   input[type="search"] { width: 100%; }
-}
-@media (max-width: 500px) {
   .brand { flex-wrap: wrap; column-gap: 5px; row-gap: 0; }
   .brand small { width: 100%; padding-left: 27px; white-space: nowrap; font-size: 11px; }
+}
+@media (max-width: 500px) {
   .topbar, main { padding-inline: 12px; }
 }
 

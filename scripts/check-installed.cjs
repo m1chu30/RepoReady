@@ -2,6 +2,8 @@ const { _electron } = require("../build/runner/node_modules/playwright-core");
 const { mkdirSync, writeFileSync, readFileSync, mkdtempSync } = require("node:fs");
 const { join, resolve, dirname } = require("node:path");
 const assert = require("node:assert/strict");
+const { desktopBuild } = require("../apps/desktop/build-version.ts");
+const { version, engineVersion } = desktopBuild();
 const exe = process.argv[2];
 const work = mkdtempSync(join(require("node:os").tmpdir(), "desktop-"));
 const repo = join(work, "Repo \u0141\u00f3d\u017a");
@@ -18,10 +20,18 @@ async function run(restart) {
     page.setDefaultTimeout(12000);
     await page.locator(".actions .primary").waitFor();
     assert.ok(await app.evaluate(({app}) => app.isPackaged));
+    assert.equal(await app.evaluate(({app}) => app.getVersion()), version);
+    assert.equal(await page.locator(".brand small").innerText(), "Desktop · v" + version);
     assert.equal(await page.evaluate(() => typeof window.require), "undefined");
     const button = name => page.getByRole("button", {name,exact:true});
     const score = () => page.locator(".score strong").innerText();
     const shot = name => page.screenshot({path:resolve("build/evidence",name+".png")});
+    await button("Settings").click();
+    const about = page.getByRole("region", { name: "About RepoReady" });
+    assert.deepEqual(await about.locator("p").allTextContents(),
+      ["Desktop v" + version, "Engine v" + engineVersion]);
+    await shot("about");
+    await button("Close").click();
     if (restart) {
       await page.locator(".score strong").waitFor();
       assert.equal(await score(), "75%");
@@ -57,6 +67,7 @@ async function run(restart) {
       await page.locator("dialog").waitFor({state:"hidden"});
     }
     const report = JSON.parse(readFileSync(join(work,"repoready-report.json"),"utf8"));
+    assert.equal(report.engineVersion, engineVersion);
     assert.equal(report.score,65);
     assert.ok(report.findings.some(f=>f.ruleId==="DOC002"));
     assert.match(readFileSync(join(work,"repoready-report.md"),"utf8"),/DOC002/);
