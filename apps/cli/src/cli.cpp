@@ -139,7 +139,20 @@ int severityRank(std::string_view severity) {
     return 0;
 }
 
+int scanPathError(std::ostream& err, std::string_view reason) {
+    err << "Error: " << reason << "\nQuote the entire path if it contains spaces.\n";
+#ifdef _WIN32
+    err << "Example: .\\repoready.exe scan \"C:\\My Projects\\demo\"\n";
+#else
+    err << "Example: ./repoready scan \"/path/to/my project\"\n";
+#endif
+    return kExitUsageError;
+}
+
 int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::ostream& err, bool interactive) {
+    if (args.size() < 2 || args[1].empty() || args[1].starts_with("--")) {
+        return scanPathError(err, "Missing repository path. Specify a directory before any options.");
+    }
     std::string_view format;
     std::string_view output;
     int failOn = 0;
@@ -155,8 +168,15 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
             pairs.push_back(args[i]);
         }
     }
-    bool valid = args.size() >= 2 && pairs.size() % 2 == 0;
+    bool valid = true;
     for (std::size_t i = 0; valid && i < pairs.size(); i += 2) {
+        if (!pairs[i].starts_with("-")) {
+            return scanPathError(err, "Unexpected extra argument. Provide exactly one repository path.");
+        }
+        if (i + 1 == pairs.size()) {
+            valid = false;
+            break;
+        }
         if (pairs[i] == "--format" && format.empty() && (pairs[i + 1] == "text" || pairs[i + 1] == "json"
                                                         || pairs[i + 1] == "markdown" || pairs[i + 1] == "html")) {
             format = pairs[i + 1];
@@ -173,6 +193,11 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
         return kExitUsageError;
     }
     try {
+        const auto root = pathFromUtf8(args[1]);
+        std::error_code error;
+        if (std::filesystem::symlink_status(root, error).type() == std::filesystem::file_type::not_found) {
+            return scanPathError(err, "Directory not found. Use an existing directory or check your working directory.");
+        }
         interactive = interactive && output.empty() && (format.empty() || format == "text");
         if (interactive || progress) {
             err << "Analyzing repository..." << std::flush;
@@ -181,7 +206,7 @@ int runScan(const std::vector<std::string_view>& args, std::ostream& out, std::o
             };
         }
         const auto start = std::chrono::steady_clock::now();
-        const ScanResult result = scanRepository(pathFromUtf8(args[1]), options);
+        const ScanResult result = scanRepository(root, options);
         const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
         if (options.onProgress) err << (result.truncated ? " (limit reached)\n" : " (done)\n");
         std::ostringstream buffer;

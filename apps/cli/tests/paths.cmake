@@ -1,0 +1,31 @@
+# Exercise the real executable, including Windows UTF-16 argument conversion.
+set(project "cli-path-test/projekt Łódź 東京")
+file(MAKE_DIRECTORY "${project}")
+file(WRITE "${project}/README.md" "Test project")
+
+function(check_scan code expected)
+    execute_process(COMMAND "${CLI}" scan ${ARGN}
+        RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT status STREQUAL "${code}")
+        message(FATAL_ERROR "scan ${ARGN}: expected ${code}, got ${status}: ${error}")
+    endif()
+    if(code EQUAL 0)
+        string(JSON files GET "${output}" files)
+        if(NOT files EQUAL 1)
+            message(FATAL_ERROR "Wrong scan target: ${output}")
+        endif()
+    elseif(output OR NOT error MATCHES "${expected}" OR NOT error MATCHES "Example: .*scan \"")
+        message(FATAL_ERROR "Unexpected diagnostic for scan ${ARGN}: ${error}")
+    endif()
+endfunction()
+
+check_scan(0 "" "${CMAKE_CURRENT_BINARY_DIR}/${project}" --format json)
+check_scan(0 "" "./${project}" --no-config --format json)
+if(UNIX)
+    execute_process(COMMAND /bin/sh -c [=["$1" scan "$2" --format json]=] sh "${CLI}" "./${project}"
+        COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+endif()
+check_scan(2 "Missing")
+check_scan(2 "Missing" --format json)
+check_scan(2 "Quote" cli-path-test/projekt Łódź 東京 --format json)
+check_scan(2 "existing directory" "${project}/missing folder")
