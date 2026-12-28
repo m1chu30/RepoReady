@@ -1,0 +1,72 @@
+name: Linux desktop
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "apps/dashboard/**"
+      - "apps/server/**"
+      - "apps/cli/**"
+      - "engine/**"
+      - "CMakeLists.txt"
+      - "package*.json"
+      - "scripts/check-installed.cjs"
+      - ".github/workflows/desktop-linux.yml"
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm run dist:linux
+      - name: Check both distributions as a regular user
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          npm install --prefix build/runner --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          version=$(node -p "require('./apps/desktop/build-version.ts').desktopBuild().version")
+          cli=$(node -p "require('./apps/desktop/build-version.ts').desktopBuild().engineVersion")
+          name="RepoReady-$version-linux-x64"
+          cd out/linux
+          for package in "$name.AppImage" "$name.deb"; do
+            sha256sum "$package" | diff - "$package.sha256"
+          done
+          test "$(dpkg-deb -f "$name.deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$name.deb" Package)" = repoready-desktop
+          test "$(dpkg-deb -f "$name.deb" Version)" = "${version/-/\~}"
+          dpkg-deb -x "$name.deb" "Deb payload"
+          "./$name.AppImage" --appimage-extract >/dev/null
+          cd ../..
+          for root in "out/linux/Deb payload/opt/RepoReady" out/linux/squashfs-root; do
+            for file in repoready-desktop resources/bin/repoready; do
+              test -x "$root/$file"
+              file "$root/$file" | grep 'ELF 64-bit.*x86-64'
+            done
+            test "$("$root/resources/bin/repoready" version)" = "RepoReady $cli"
+            xvfb-run -a node scripts/check-installed.cjs "$PWD/$root/repoready-desktop"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RepoReady-Linux-x64
+          path: |
+            out/linux/*.AppImage
+            out/linux/*.deb
+            out/linux/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-evidence
+          path: build/evidence
+          retention-days: 7

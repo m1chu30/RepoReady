@@ -12,7 +12,9 @@ mkdirSync("build/evidence", { recursive: true });
 writeFileSync(join(repo,"README.md"), "# Test");
 async function run(restart) {
   const app = await _electron.launch({ executablePath: exe, cwd: dirname(exe),
-    env: { ...process.env, Path: join(process.env.SystemRoot, "System32"),
+    env: { ...process.env, ...(process.platform === "win32"
+      ? { Path: join(process.env.SystemRoot, "System32") }
+      : { PATH: "/usr/bin:/bin", XDG_CONFIG_HOME: join(work, "config") }),
       REPOREADY_CLI: join(work, "missing.exe") }, timeout: 30000 });
   let page;
   try {
@@ -63,7 +65,7 @@ async function run(restart) {
       console.log("Template preview, cancellation, selective apply and rescan OK");
       return;
     }
-    await app.evaluate(({dialog}, {repo,work})=>{
+    await app.evaluate(({dialog}, {repo,work,separator})=>{
       let cancel = true;
       dialog.showOpenDialog = async (_, options) => {
         if (!options.properties.includes("openDirectory")) throw Error("Wrong picker");
@@ -71,9 +73,9 @@ async function run(restart) {
         return {canceled:false,filePaths:[repo]};
       };
       dialog.showSaveDialog = async (_, options) => ({
-        canceled:false,filePath:work+"\\"+options.defaultPath
+        canceled:false,filePath:work+separator+options.defaultPath
       });
-    },{repo,work});
+    },{repo,work,separator:require("node:path").sep});
     await button("Select Repository").click();
     await page.waitForFunction(async()=> (await window.electronAPI.history()).items.length===0);
     await button("Select Repository").click();
