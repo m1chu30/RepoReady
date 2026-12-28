@@ -14,6 +14,27 @@ For the browser dashboard, install Node.js 24.12 or newer, run
 `./repoready dashboard` (`.\repoready.exe dashboard` on Windows), and open
 the printed local URL. Stop the server with Ctrl+C.
 
+### Scan with the extracted CLI
+
+Open a terminal in the extracted CLI folder containing `repoready` or
+`repoready.exe`. Replace the example path with an existing project directory.
+Quote the entire path if it contains spaces. Unicode names work without renaming.
+
+Linux and macOS:
+
+```sh
+./repoready scan "/path/to/my project"
+```
+
+Windows PowerShell:
+
+```powershell
+.\repoready.exe scan "C:\My Projects\demo"
+```
+
+Relative paths such as `"../my project"` start from the terminal's current
+directory. Use `.` to scan that directory itself.
+
 ### Build from source
 
 On Windows, the presets use Visual Studio 2026 with Desktop development

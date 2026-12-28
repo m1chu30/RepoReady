@@ -18,4 +18,6 @@ if(BUILD_TESTING)
     add_executable(repoready_cli_tests tests/cli_test.cpp)
     target_link_libraries(repoready_cli_tests PRIVATE repoready_cli_lib repoready_options)
     add_test(NAME cli.commands COMMAND repoready_cli_tests)
+    add_test(NAME cli.paths COMMAND "${CMAKE_COMMAND}"
+        "-DCLI=$<TARGET_FILE:repoready_cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/paths.cmake")
 endif()
