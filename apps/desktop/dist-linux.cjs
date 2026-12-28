@@ -21,7 +21,7 @@ async function pack() {
       appId: "com.m1chu30.repoready", productName: "RepoReady",
       directories: { output }, electronVersion: devDependencies.electron,
       electronDist: dirname(require("electron")), asar: true, npmRebuild: false,
-      extraMetadata: { homepage: "https://github.com/m1chu30/RepoReady" },
+      extraMetadata: { desktopName: "repoready-desktop.desktop", homepage: "https://github.com/m1chu30/RepoReady" },
       files: ["dist/apps/**/*.js", "dist/apps/**/*.cjs", "dist/ui/**/*"],
       extraResources: [
         { from: cli, to: "bin/repoready" },
@@ -29,7 +29,7 @@ async function pack() {
       ],
       linux: {
         executableName: "repoready-desktop", category: "Development",
-        icon: "assets/repoready.ico",
+        icon: join(root, "apps/dashboard/src/logo.svg"), syncDesktopName: true,
         artifactName: "RepoReady-" + version + "-linux-x64.${ext}",
         maintainer: "m1chu30 <265763946+m1chu30@users.noreply.github.com>",
       },
@@ -52,4 +52,4 @@ async function pack() {
   }
 }
 
-pack().catch(error => { console.error(error); process.exitCode = 1; });
+pack().catch(error => { console.error(error); process.exit(1); });

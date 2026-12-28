@@ -31,7 +31,7 @@ jobs:
       - name: Check both distributions as a regular user
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           test "$(id -u)" != 0
           npm install --prefix build/runner --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
           version=$(node -p "require('./apps/desktop/build-version.ts').desktopBuild().version")
@@ -41,6 +41,7 @@ jobs:
           for package in "$name.AppImage" "$name.deb"; do
             sha256sum "$package" | diff - "$package.sha256"
           done
+          dpkg-deb -f "$name.deb" Package Version Architecture Depends
           test "$(dpkg-deb -f "$name.deb" Architecture)" = amd64
           test "$(dpkg-deb -f "$name.deb" Package)" = repoready-desktop
           test "$(dpkg-deb -f "$name.deb" Version)" = "${version/-/\~}"
