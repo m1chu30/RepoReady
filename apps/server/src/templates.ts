@@ -12,7 +12,7 @@ const stale = "Preview expired or changed. Refresh the preview before applying."
 // Detect a directory replaced at the same path even when its plan looks identical.
 // The CLI independently checks every ancestor and rejects symlinks and junctions.
 async function identity(root: string) {
-  if (!root.isWellFormed() || root.includes("\0") || !isAbsolute(root) || root.startsWith("//") || root.startsWith("\\\\") ||
+  if (/[\uD800-\uDFFF]/u.test(root) || root.includes("\0") || !isAbsolute(root) || root.startsWith("//") || root.startsWith("\\\\") ||
       (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(root))) throw new Error("Local paths only.");
   const ids = [];
   for (const dir of [root, join(root, ".github"), join(root, ".github", "ISSUE_TEMPLATE")]) {
