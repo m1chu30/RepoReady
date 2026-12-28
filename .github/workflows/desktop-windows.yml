@@ -1,9 +1,19 @@
 name: Windows installer
 on:
   workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
   pull_request:
     paths:
       - "apps/desktop/**"
+      - "apps/dashboard/**"
+      - "apps/cli/**"
+      - "apps/server/**"
+      - "engine/**"
+      - "CMakeLists.txt"
+      - "package*.json"
+      - "scripts/check-installed.cjs"
+      - "scripts/verify-desktop.ps1"
       - ".github/workflows/desktop-windows.yml"
 
 permissions:
@@ -20,29 +30,33 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: npm ci
-      - run: npm run dist
-      - name: Verify installed engine and desktop files
+      - name: Derive desktop tag and expected installer
+        id: build
         shell: pwsh
         run: |
-          $setup = Get-Item out/windows/RepoReady-Setup-*-x64.exe
-          if (!$setup -or $setup.Count -ne 1) { throw "Expected one Windows installer" }
-          $expected = (Get-Content ($setup.FullName + ".sha256") -Raw).Split(" ")[0]
-          if ((Get-FileHash $setup.FullName -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
-          $dest = Join-Path $env:RUNNER_TEMP 'RepoReady Test'
-          $install = Start-Process -FilePath $setup.FullName -ArgumentList "/S /currentuser /D=$dest" -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Installer failed" }
-          foreach ($file in 'RepoReady.exe','resources/app.asar','resources/bin/repoready.exe') {
-            if (!(Test-Path -LiteralPath (Join-Path $dest $file) -PathType Leaf)) { throw "Missing $file" }
-          }
-          $env:Path = "$env:SystemRoot\System32"
-          $report = & "$dest\resources\bin\repoready.exe" scan "$env:GITHUB_WORKSPACE\engine" --format json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $report.schemaVersion -ne 1 -or $report.files -lt 1) { throw "Invalid scan" }
+          $build = node -p "JSON.stringify(require('./apps/desktop/build-version.ts').desktopBuild())" | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$build.tag) { throw "Invalid desktop build" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $build.tag) { throw "Expected $($build.tag)" }
+          "name=$($build.name)" >> $env:GITHUB_OUTPUT
+          Write-Host "$($build.tag) with CLI $($build.engineVersion) at $env:GITHUB_SHA"
+      - run: npm ci
+      - run: node --test apps/desktop/test/version.test.ts
+      - run: npm run dist
+      - run: npm install --prefix build/runner --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+      - name: Verify installer, installed app and engine
+        shell: pwsh
+        run: ./scripts/verify-desktop.ps1 -Directory out/windows
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-evidence
+          path: build/evidence
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: RepoReady-Windows-x64
           path: |
-            out/windows/RepoReady-Setup-*-x64.exe
-            out/windows/RepoReady-Setup-*-x64.exe.sha256
+            out/windows/${{ steps.build.outputs.name }}
+            out/windows/${{ steps.build.outputs.name }}.sha256
           if-no-files-found: error
           retention-days: 14

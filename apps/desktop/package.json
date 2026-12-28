@@ -3,7 +3,7 @@
   "productName": "RepoReady",
   "author": "m1chu30",
   "description": "Local repository quality analyzer",
-  "version": "0.2.0",
+  "version": "0.2.0-beta.2",
   "private": true,
   "license": "MIT",
   "type": "module",

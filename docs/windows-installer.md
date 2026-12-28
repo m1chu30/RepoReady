@@ -11,9 +11,54 @@ npm.cmd run dist
 
 The build produces a self-contained offline installer in `out/windows/RepoReady-Setup-<version>-x64.exe`, an adjacent SHA-256 file and a `win-unpacked` directory. Only distribute the installer and checksum. The unpacked application needs its entire directory. This command does not publish a release.
 
-The installer version comes from `apps/desktop/package.json`. Keep it in sync with the CMake engine version and dashboard. The build rejects mismatched engine versions. Keep the application ID stable across upgrades. The development CLI override is ignored by installed builds.
+## Desktop version and release
 
-The Release CLI uses the static MSVC runtime. Electron Builder copies the executable and any adjacent DLLs into `resources/bin`, outside the ASAR. Use a clean build directory for release builds. The post-pack check runs an actual scan with a system-only PATH. The Windows installer workflow also installs the EXE on a temporary runner and checks the installed files and engine.
+Set the desktop version once in `apps/desktop/package.json`. From the root,
+`npm.cmd version 0.2.0-beta.2 -w apps/desktop --no-git-tag-version` is an example
+for a new version. Commit the workspace manifest and lockfile together.
+Use `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-beta.N`. The desktop header,
+Settings → About RepoReady, packaged app and installer use the full version.
+Windows also has numeric version fields where the fourth component is the
+beta number or zero. Compare semantic versions, not numeric file fields.
+The engine version comes from the root CMake project. The web dashboard
+retains its own package version.
+
+1. Run `node --test apps/desktop/test/version.test.ts` and review the PR checks.
+   The comparator treats beta.2 as newer than beta.1 with beta updates enabled.
+   It ignores CLI and Action tags. Network update notifications are tracked in #34.
+2. On the approved main commit, run **Windows installer** from Actions.
+   Use the SHA in its log to check out that exact commit in a clean checkout.
+   In PowerShell, derive the tag and verify it is unused before pushing it.
+
+```powershell
+$build = node -p "JSON.stringify(require('./apps/desktop/build-version.ts').desktopBuild())" | ConvertFrom-Json
+if ($LASTEXITCODE -or !$build.tag) { throw 'Invalid build' }
+$tag = $build.tag
+git ls-remote --exit-code origin "refs/tags/$tag"
+if ($LASTEXITCODE -ne 2) { throw 'Tag exists or remote check failed' }
+git tag $tag HEAD
+if ($LASTEXITCODE) { throw 'Cannot create tag' }
+git push origin "refs/tags/$tag"
+if ($LASTEXITCODE) { throw 'Cannot push tag' }
+```
+
+3. Wait for the **Windows installer** run on that desktop tag. CI rejects
+   mismatched tags, checks the exact installer name, checksum and Windows
+   metadata, installs it on a disposable runner and verifies both x64 binaries.
+   It checks the CLI and scan report against CMake, launches the installed UI,
+   checks both versions, scans, exports, restarts, checks history and uninstalls.
+   Only successful runs upload the installer. To retest a run, dispatch
+   **Test installed desktop** on the same ref with that run ID.
+4. Download only that run's `RepoReady-Windows-x64` artifact. Extract it into
+   a fresh folder and perform the checklist below. Create a draft release for
+   the existing `desktop-v<version>` tag and attach only the verified EXE and
+   checksum. Mark betas as pre-releases. Never force-push tags, replace assets
+   or reuse a CLI, Action or desktop tag. For a correction, increment the version.
+
+Keep the application ID, product name and user data directory stable.
+The installer retains user data on uninstall. The bundled CLI uses the
+static MSVC runtime and lives in `resources/bin` outside the ASAR.
+Installed builds ignore the development CLI override.
 
 ## Release checklist
 

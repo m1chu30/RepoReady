@@ -3,7 +3,8 @@ const { dirname, join, resolve } = require("node:path");
 const { readFileSync, writeFileSync, existsSync, unlinkSync } = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-const { version, devDependencies } = require("./package.json");
+const { desktopBuild } = require("./build-version.ts");
+const { devDependencies } = require("./package.json");
 
 const root = resolve(__dirname, "../..");
 const output = join(root, "out", "windows");
@@ -16,9 +17,11 @@ async function pack() {
   }
   const exe = join(native, "repoready.exe");
   if (!existsSync(exe)) throw new Error("Build the x64 Release CLI before packaging.");
-  const name = "RepoReady-Setup-" + version + "-x64.exe";
+  const { name, version, engineVersion } = desktopBuild();
   const config = {
     appId: "com.m1chu30.repoready",
+    buildVersion: version,
+    buildNumber: version.split("-beta.")[1] ?? "0",
     productName: "RepoReady",
     directories: { output },
     electronVersion: devDependencies.electron,
@@ -49,7 +52,7 @@ async function pack() {
       });
       const { parseReport } = await import("./dist/apps/server/src/engine.js");
       const report = parseReport(result);
-      if (report.engineVersion !== version || !report.files) throw new Error("Unexpected packaged scan.");
+      if (report.engineVersion !== engineVersion || !report.files) throw new Error("Unexpected packaged scan.");
       console.log("Packaged CLI verified:", report.engineVersion, report.files, "files");
     },
   };

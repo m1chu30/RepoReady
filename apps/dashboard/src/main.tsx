@@ -7,7 +7,9 @@ import { Icon } from "./Icon.tsx";
 import { Results } from "./Results.tsx";
 import logo from "./logo.svg";
 import "./styles.css";
-import { version } from "../package.json";
+import { version as webVersion } from "../package.json";
+
+declare const DESKTOP_BUILD: { version: string; engineVersion: string } | null;
 
 type View = { path: string; report: Report; id?: number };
 
@@ -23,6 +25,7 @@ function download(report: Report, json: boolean) {
 }
 
 const desktop = window.electronAPI;
+const version = DESKTOP_BUILD?.version ?? webVersion;
 const message = (e: unknown) => e instanceof Error
   ? e.message.replace(/^Error invoking remote method .+?: Error: /, "")
   : "Operation failed.";
@@ -236,6 +239,13 @@ function App() {
           )}
           {panel === "settings" && (
             <div className="settings">
+              {DESKTOP_BUILD && (
+                <section aria-label="About RepoReady">
+                  <h3>About RepoReady</h3>
+                  <p>Desktop v{version}</p>
+                  <p>Engine v{DESKTOP_BUILD.engineVersion}</p>
+                </section>
+              )}
               <p>Preferences for this session</p>
               <label>
                 <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Light
