@@ -1,6 +1,8 @@
 #include "repoready/init.hpp"
 
 #include "repoready/scanner.hpp"
+#include <algorithm>
+#include <sstream>
 #include <cstdio>
 #include <stdexcept>
 #include <string_view>
@@ -143,8 +145,26 @@ std::vector<InitEntry> planInit(const fs::path& root) {
     return plan;
 }
 
-std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
-    const auto plan = planInit(root);
+std::string unifiedDiff(const InitEntry& entry) {
+    if (entry.skipped) return {};
+    std::ostringstream out;
+    auto text = entry.content;
+    const auto lines = std::count(text.begin(), text.end(), '\n') + !text.ends_with('\n');
+    out << "--- /dev/null\n+++ b/" << entry.path << "\n@@ -0,0 +1," << lines << " @@\n";
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        out << '+' << text.substr(0, end) << '\n';
+        if (end == text.npos) {
+            out << "\\ No newline at end of file\n";
+            break;
+        }
+        text.remove_prefix(end + 1);
+    }
+    return out.str();
+}
+
+static std::vector<std::string> createFiles(const fs::path& root, bool dryRun,
+                                            const std::vector<InitEntry>& plan) {
     const auto base = fs::absolute(root);
     const auto github = base / ".github";
     const auto issues = github / "ISSUE_TEMPLATE";
@@ -167,5 +187,22 @@ std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
         result.emplace_back(item.path);
     }
     return result;
+}
+
+std::vector<std::string> initRepository(const fs::path& root, bool dryRun) {
+    return createFiles(root, dryRun, planInit(root));
+}
+
+std::vector<std::string> applyPreview(const fs::path& root, std::string_view expected,
+                                      const std::vector<std::string_view>& selected) {
+    auto plan = planInit(root);
+    if (expected != initJson(plan)) throw std::invalid_argument("Preview changed. Refresh and retry.");
+    // Only engine-owned paths and contents may reach the writer.
+    std::erase_if(plan, [&](const InitEntry& item) {
+        return item.skipped || std::find(selected.begin(), selected.end(), item.path) == selected.end();
+    });
+    if (plan.empty() || plan.size() != selected.size())
+        throw std::invalid_argument("Invalid template selection.");
+    return createFiles(root, false, plan);
 }
 }  // namespace repoready

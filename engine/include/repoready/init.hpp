@@ -15,6 +15,10 @@ struct InitEntry {
 };
 
 std::vector<InitEntry> planInit(const std::filesystem::path& root);
+std::string unifiedDiff(const InitEntry& entry);
+std::string initJson(const std::vector<InitEntry>& plan);
+std::vector<std::string> applyPreview(const std::filesystem::path& root, std::string_view expected,
+                                      const std::vector<std::string_view>& selected);
 void writeNewFile(const std::filesystem::path& path, std::string_view content);
 std::vector<std::string> initRepository(const std::filesystem::path& root, bool dryRun);
 }

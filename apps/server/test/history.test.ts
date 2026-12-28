@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { realpathSync, readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -35,6 +35,10 @@ async function start(t: TestContext, history: History, scan: Scan = async () => 
   return {
     post: (route: string, body: object) => fetch(base + route, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }),
+    foreign: (body: object) => fetch(base + "/templates/apply", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: "https://example.com" },
+      body: JSON.stringify(body),
     }),
     scan: (body: object = { path }) => fetch(`${base}/scan`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -208,4 +212,49 @@ test("configuration and all exports use the CLI, without writing to the project 
   assert.equal((await api.scan({ path: root })).status, 422);
   assert.equal((await api.scan({ path: root, useConfig: false, saveHistory: false })).status, 200);
   assert.equal(history.list().length, 0);
+});
+
+test("templates are opt-in, single-use, selective and bound to an unchanged directory", {
+  skip: !process.env.REPOREADY_CLI,
+}, async t => {
+  const path = realpathSync(directory(t));
+  const other = realpathSync(directory(t));
+  const api = await start(t, "off", createScan(process.env.REPOREADY_CLI!));
+  const preview = async () => {
+    const response = await api.post("/templates/preview", { path });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const apply = (input: object) => api.post("/templates/apply", { path, ...input });
+  const first = await preview();
+  assert.equal(first.files.length, 6);
+  assert.match(first.files[0].diff, /^--- \/dev\/null\n\+\+\+ b\/CONTRIBUTING.md\n@@ /);
+  const input = { token: first.token, selected: ["SECURITY.md"], confirm: true };
+  assert.equal((await api.foreign({ ...input, path })).status, 403);
+  for (const invalid of [{ path: other }, { confirm: false }, { token: "fake" },
+    { selected: [] }, { selected: ["../test"] }, { selected: ["SECURITY.md", "SECURITY.md"] }]) {
+    assert.equal((await apply({ ...input, ...invalid })).status, 409);
+  }
+  assert.deepEqual(readdirSync(path), []);
+  assert.deepEqual(readdirSync(other), []);
+  writeFileSync(join(path, "SECURITY.md"), "mine");
+  assert.equal((await apply(input)).status, 409);
+  const second = await preview();
+  const existing = second.files.find((f: { path: string }) => f.path === "SECURITY.md");
+  assert.equal(existing.diff, null);
+  assert.equal((await apply({ ...input, token: second.token })).status, 409);
+  const bug = ".github/ISSUE_TEMPLATE/bug_report.md";
+  const valid = { token: second.token, confirm: true, selected: [bug] };
+  const response = await apply(valid);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.created, [bug]);
+  assert.equal(result.skipped.length, 5);
+  assert.ok(result.skipped.includes("SECURITY.md"));
+  assert.equal((await apply(valid)).status, 409);
+  assert.deepEqual(readdirSync(path).sort(), [".github", "SECURITY.md"]);
+  assert.deepEqual(readdirSync(join(path, ".github", "ISSUE_TEMPLATE")), ["bug_report.md"]);
+  assert.match(readFileSync(join(path, bug), "utf8"), /Bug report/);
+  assert.equal(readFileSync(join(path, "SECURITY.md"), "utf8"), "mine");
+  assert.equal((await api.post("/templates/preview", { path: join(path, "missing") })).status, 422);
 });

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import type { ElectronAPI } from "../../dashboard/src/desktop.ts";
 import type { ScanHistory } from "../../server/src/history.ts";
-import type { ScanReport } from "../../server/src/engine.ts";
+import { createTools, type ScanReport } from "../../server/src/engine.ts";
 import { toJson, toMarkdown } from "../../dashboard/src/export.ts";
 import { resolveCli, scan } from "./engine.ts";
 
@@ -17,9 +17,23 @@ interface Runtime {
 
 export function createService(runtime: Runtime): ElectronAPI {
   const { history } = runtime;
+  let active: string | undefined;
+  let templates: ReturnType<typeof createTools>["templates"] | undefined;
+  const executable = () => resolveCli(runtime.root, runtime.resources, runtime.packaged, process.env.REPOREADY_CLI);
   let folder: string | undefined;
   let current: ScanReport | undefined;
   return {
+    async previewTemplates() {
+      if (!active) throw new Error("Scan a repository first.");
+      templates = createTools(executable()).templates;
+      return templates.preview(active);
+    },
+    async applyTemplates(input) {
+      if (!active || !templates) throw new Error("Refresh the preview.");
+      const result = await templates.apply(active, input);
+      folder = active; // Permit one rescan of this exact repository.
+      return result;
+    },
     async selectRepository() {
       folder = await runtime.select();
       return folder ?? null;
@@ -31,9 +45,9 @@ export function createService(runtime: Runtime): ElectronAPI {
         throw new Error("Select a repository first and check the scan settings.");
       const selected = folder;
       folder = undefined;
-      const cli = resolveCli(runtime.root, runtime.resources,
-        runtime.packaged, process.env.REPOREADY_CLI);
-      const report = await scan(cli, selected, options.useConfig, runtime.signal);
+      const report = await scan(executable(), selected, options.useConfig, runtime.signal);
+      active = selected;
+      templates = undefined;
       current = report;
       let id: number | undefined;
       if (history && options.saveHistory) {
@@ -49,6 +63,8 @@ export function createService(runtime: Runtime): ElectronAPI {
       if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) throw new Error("Invalid scan ID.");
       const report = history?.get(id);
       if (!report) throw new Error("This saved report is unavailable.");
+      active = history?.list().find(item => item.id === id)?.path;
+      templates = undefined;
       current = report;
       return report;
     },

@@ -1,7 +1,10 @@
+import type { Applied, Preview, Selection } from "../../server/src/templates.ts";
 import type { Report } from "./api.ts";
 import type { Snapshot } from "./overview.ts";
 
 export interface ElectronAPI {
+  previewTemplates(): Promise<Preview>;
+  applyTemplates(input: Selection): Promise<Applied>;
   selectRepository(): Promise<string | null>;
   scan(options: { saveHistory: boolean; useConfig: boolean }): Promise<{ report: Report; id?: number }>;
   history(): Promise<{ enabled: boolean; items: Snapshot[] }>;

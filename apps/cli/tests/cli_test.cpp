@@ -88,6 +88,20 @@ int main() {
     expectExit({"init"}, kExitUsageError, "missing init path");
     expectExit({"init", path, "--force"}, kExitUsageError, "bad init option");
     expectExit({"init", report}, kExitUsageError, "init on file");
+    std::ostringstream machine, diagnostics;
+    if (repoready::cli::run({"init", path, "--dry-run", "--json"}, machine, diagnostics) != kExitSuccess)
+        ++failures;
+    auto plan = machine.str();
+    if (!plan.empty() && plan.back() == '\n') plan.pop_back();
+    expectExit({"init", path, "--apply", plan, "../other"}, kExitUsageError, "unknown template");
+    expectExit({"init", path, "--apply", plan + " ", "SECURITY.md"}, kExitUsageError, "modified preview");
+    expectExit({"init", path, "--apply", plan, "SECURITY.md", "SECURITY.md"}, kExitUsageError, "duplicate");
+    if (std::filesystem::exists(empty / "SECURITY.md")) ++failures;
+    std::ofstream(empty / "SECURITY.md") << "keep";
+    expectExit({"init", path, "--apply", plan, "CONTRIBUTING.md"}, kExitUsageError, "changed plan");
+    if (std::filesystem::exists(empty / "CONTRIBUTING.md") ||
+        std::filesystem::file_size(empty / "SECURITY.md") != 4) ++failures;
+    std::filesystem::remove(empty / "SECURITY.md");
     std::ofstream(empty / ".github") << "blocked";
     expectExit({"init", path}, kExitUsageError, "invalid template parent");
     if (std::filesystem::exists(empty / "CONTRIBUTING.md")) ++failures;

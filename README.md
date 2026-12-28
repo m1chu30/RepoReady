@@ -107,6 +107,17 @@ unreadable entries and incompatible settings return 2.
 
 ## Creating missing files
 
+In the desktop app or browser dashboard, scan a repository and open **Templates**.
+Click a path to inspect the unified diff and check only the files you want.
+**Review changes** shows the target directory and selected paths. Only **Apply**
+creates files. RepoReady then lists created and skipped files and rescans the folder
+using the current history and configuration preferences.
+
+Previews expire after five minutes. Refresh if the repository or template plan
+changes. Existing files are never replaced. A write failure can leave some of
+the selected files in place, so check the refreshed preview before retrying.
+Use a matching CLI build with the dashboard.
+
 Run `repoready init <path> --dry-run` to list skipped templates and see
 the full unified diff for each new file without writing anything. Remove `--dry-run`
 to add missing contributing, security and conduct documents, two GitHub issue

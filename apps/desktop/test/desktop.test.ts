@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { realpathSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
@@ -30,6 +30,7 @@ test("cancelled selection, invalid IPC and missing tools are handled", async t =
   const signal = new AbortController().signal;
   const api = createService({ root, signal, packaged: false, resources: root,
     select: async () => undefined, destination: async () => undefined });
+  await assert.rejects(api.previewTemplates(), /Scan a repository/);
   assert.equal(await api.selectRepository(), null);
   await assert.rejects(api.scan(settings), /Select a repository/);
   await assert.rejects(api.snapshot(-1), /Invalid scan ID/);
@@ -45,7 +46,7 @@ test("native scan, history reopen, opt-out and exports", async t => {
   let history: ScanHistory;
   t.after(() => history?.close());
   const dir = setup(t);
-  const folder = join(dir, "Repo \u0141\u00f3d\u017a & spaces");
+  const folder = join(realpathSync(dir), "Repo \u0141\u00f3d\u017a & spaces");
   mkdirSync(folder);
   writeFileSync(join(folder, "README.md"), "# Test");
   writeFileSync(join(folder, ".repoready"), "disable = DOC002\n");
@@ -78,4 +79,14 @@ test("native scan, history reopen, opt-out and exports", async t => {
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "export.json"), "utf8")), report);
   assert.match(readFileSync(join(dir, "export.md"), "utf8"), /RepoReady report/);
   await assert.rejects(restored.exportReport("json"), /already exists/);
+  const { token } = await restored.previewTemplates();
+  assert.deepEqual(readdirSync(folder).sort(), [".repoready", "README.md"]);
+  const selection = { token, selected: ["CONTRIBUTING.md"], confirm: true as const };
+  const result = await restored.applyTemplates(selection);
+  assert.deepEqual(result.created, selection.selected);
+  await assert.rejects(restored.applyTemplates(selection), /expired/);
+  const rescan = await restored.scan(settings);
+  assert.ok(!rescan.report.findings.some(f => f.ruleId === "DOC003"));
+  assert.equal(rescan.report.files, report.files + 1);
+  await assert.rejects(restored.scan(settings), /Select a repository/);
 });
