@@ -1,0 +1,115 @@
+name: Publish RepoReady Desktop Beta 2
+on:
+  push:
+    branches: [release/desktop-beta-2]
+permissions:
+  actions: read
+  contents: write
+concurrency: repoready-desktop-beta-2
+jobs:
+  publish:
+    if: github.repository == 'm1chu30/RepoReady'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Verify tested builds, stage both drafts and publish at 21:00 Warsaw time
+        shell: python
+        env:
+          GH_REPO: m1chu30/RepoReady
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import concurrent.futures, datetime, hashlib, io, json, os, pathlib, subprocess, time, zipfile
+
+          repo = "m1chu30/RepoReady"
+          target = "291e7551b39998faf82b1d58a91f968bfed703bd"
+          source = "0fc2df4de16f8bf17e4102948e28720296f0582f"
+          tree = "1ca9cfff36780333dddb29d9206b7697db828fc7"
+          version = "0.2.0-beta.2"
+          exe = f"RepoReady-Setup-{version}-x64.exe"
+          linux = f"RepoReady-{version}-linux-x64."
+          launch = datetime.datetime(2026, 12, 28, 20, 0, tzinfo=datetime.timezone.utc).timestamp()
+          def gh(*args):
+              return subprocess.check_output(["gh", *args])
+
+          def api(path, *args):
+              return json.loads(gh("api", "repos/" + repo + "/" + path, *args))
+
+          def ensure(test, message):
+              if not test:
+                  raise RuntimeError(message)
+
+          ensure(time.time() < launch + 1800 and time.time() > launch - 3600, "Outside launch window")
+          ensure(api("git/commits/" + target)["tree"]["sha"] == tree, "Wrong target")
+          ensure(api("git/commits/" + source)["tree"]["sha"] == tree, "Wrong source")
+          checksums = {}
+          def fetch(run, artifact, digest, names):
+              row = api("actions/runs/" + str(run))
+              ensure(row["conclusion"] == "success" and row["head_sha"] == source and row["head_repository"]["full_name"] == repo, "Unverified build")
+              data = gh("api", f"repos/{repo}/actions/artifacts/{artifact}/zip")
+              ensure(hashlib.sha256(data).hexdigest() == digest, "Artifact digest mismatch")
+              with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                  ensure(sorted(archive.namelist()) == sorted(names + [name+".sha256" for name in names]), "Unexpected files")
+                  for name in names:
+                      content = archive.read(name)
+                      digest = hashlib.sha256(content).hexdigest()
+                      if name == exe:
+                          ensure(digest == "9d7fc6cf126dcb6e852522dc9d41a6fcf27461f2cda406f44a86f74f75d7dae8", "Wrong installer")
+                      sidecar = archive.read(name + ".sha256")
+                      ensure(sidecar.decode().rstrip("\r\n") == digest + "  " + name, "Checksum mismatch")
+                      for filename, payload in [(name, content), (name+".sha256", sidecar)]:
+                          pathlib.Path(filename).write_bytes(payload)
+                          checksums[filename] = "sha256:" + hashlib.sha256(payload).hexdigest()
+                      print(name, digest, flush=True)
+
+          fetch(52327016980, 18064135711, "73a9c9bba165d0a8d1791a1e0705d3f75523c89b894e8d0df1f4ec0ee732572e", [exe])
+          fetch(52327016885, 18062293318, "c1dbf411c442163553ce57cfb43d339ef6b39e042066601e03e0f9ed5ff7b4cf", [linux+"AppImage", linux+"deb"])
+
+          plans = [
+              ("desktop-v"+version, "Windows", [exe], "**Windows x64** · Download `RepoReady-Setup-0.2.0-beta.2-x64.exe` and run the installer. This beta is unsigned. Windows may show an unknown publisher warning.\n\nThe installer, installed app, scanning, exports, history and template creation were tested on Windows in CI.\n\n## What's new in RepoReady Desktop 0.2.0 Beta 2\n\n- Navigate between Home, Results, History and Settings in the redesigned dashboard.\n- Follow scan progress and elapsed time. Cancel, retry or rescan without choosing the same folder again.\n- Preview a diff and select missing community files to create. Existing files are left untouched.\n- Delete one saved report, clear history or turn off future saves. Reports stay on your machine.\n- Check GitHub for newer desktop releases and choose whether to include beta updates.\n- The bundled CLI handles paths with spaces and Unicode and gives clearer feedback on invalid paths.\n\nAll builds include the native analyzer. No separate Node.js or CLI installation is required. Verify each download with its matching SHA-256 file.\n\n[Report a problem](https://github.com/m1chu30/RepoReady/issues/new) with your OS version and steps to reproduce. Remove private paths and source details before sharing reports."),
+              ("desktop-linux-v"+version, "Linux", [linux+"AppImage", linux+"deb"], "**Linux x64 preview** · Choose the AppImage or the Debian package. For the AppImage, make the file executable before launching it.\n\n```sh\nchmod +x RepoReady-0.2.0-beta.2-linux-x64.AppImage\n./RepoReady-0.2.0-beta.2-linux-x64.AppImage\n```\n\n**Test coverage:** Both packages were extracted and their applications tested on Ubuntu 22.04 x64 in CI. Linux Mint, a full Debian package installation, FUSE mounting and desktop launchers have not been verified. [Linux setup and troubleshooting](https://github.com/m1chu30/RepoReady/blob/291e7551b39998faf82b1d58a91f968bfed703bd/docs/linux-desktop.md).\n\n## What's new in RepoReady Desktop 0.2.0 Beta 2\n\n- Navigate between Home, Results, History and Settings in the redesigned dashboard.\n- Follow scan progress and elapsed time. Cancel, retry or rescan without choosing the same folder again.\n- Preview a diff and select missing community files to create. Existing files are left untouched.\n- Delete one saved report, clear history or turn off future saves. Reports stay on your machine.\n- Check GitHub for newer desktop releases and choose whether to include beta updates.\n- The bundled CLI handles paths with spaces and Unicode and gives clearer feedback on invalid paths.\n\nAll builds include the native analyzer. No separate Node.js or CLI installation is required. Verify each download with its matching SHA-256 file.\n\n[Report a problem](https://github.com/m1chu30/RepoReady/issues/new) with your OS version and steps to reproduce. Remove private paths and source details before sharing reports.")
+          ]
+          def verify(release, tag, files, draft):
+              ensure(release["tag_name"] == tag and release["draft"] == draft and release["prerelease"], "Wrong release state")
+              ensure(release["target_commitish"] == target, "Wrong release target")
+              assets = release["assets"]
+              ensure(len(assets) == len(files) and {a["name"]: a["digest"] for a in assets if a["state"] == "uploaded"} == {f: checksums[f] for f in files}, "Asset verification failed")
+
+          def prepare(plan):
+              tag, platform, names, notes = plan
+              files = names + [name+".sha256" for name in names]
+              title = f"RepoReady Desktop v0.2.0 Beta 2 for {platform} x64"
+              ensure(not any(t["ref"] == "refs/tags/"+tag for t in api("git/matching-refs/tags/"+tag)), "Tag already exists")
+              matches = [r for r in api("releases?per_page=100") if r["tag_name"] == tag]
+              if not matches:
+                  gh("release", "create", tag, "--target", target, "--draft", "--prerelease", "--title", title, "--notes", notes, *files)
+                  matches = [r for r in api("releases?per_page=100") if r["tag_name"] == tag]
+              ensure(len(matches) == 1, "Expected one draft")
+              path = "releases/" + str(matches[0]["id"])
+              verify(api(path), tag, files, True)
+              print("Verified draft", tag, path, flush=True)
+              return path, tag, files
+
+          drafts = [prepare(plan) for plan in plans]
+          print("Both drafts verified. Waiting for 20:00 UTC.", flush=True)
+          def publish(draft):
+              path, tag, files = draft
+              while time.time() < launch:
+                  time.sleep(max(0, launch - time.time()))
+              for attempt in range(3):
+                  try:
+                      current = api(path) if attempt else None
+                      if current is None or current["draft"]:
+                          if current is not None:
+                              verify(current, tag, files, True)
+                          current = api(path, "-X", "PATCH", "-F", "draft=false", "-F", "prerelease=true", "-f", "make_latest=false")
+                      verify(current, tag, files, False)
+                      ensure(api("git/ref/tags/" + tag)["object"]["sha"] == target, "Check tag target")
+                      print("Published", current["html_url"], current["published_at"], flush=True)
+                      return
+                  except Exception:
+                      if attempt == 2:
+                          raise
+                      time.sleep(3)
+
+          with concurrent.futures.ThreadPoolExecutor(2) as pool:
+              list(pool.map(publish, drafts))
