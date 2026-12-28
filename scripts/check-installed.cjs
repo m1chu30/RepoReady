@@ -92,7 +92,7 @@ async function run(restart) {
     assert.match(readFileSync(join(work,"repoready-report.md"),"utf8"),/DOC002/);
     console.log("JSON and Markdown exports OK");
     writeFileSync(join(repo,"LICENSE"), "MIT");
-    await button("Select Repository").click();
+    await button("Rescan").click();
     await page.locator(".score strong").filter({hasText:"75%"}).waitFor();
     assert.equal(await page.locator(".bars button").count(),2);
     console.log("Second scan 65 -> 75 OK");

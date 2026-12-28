@@ -32,12 +32,54 @@ const message = (e: unknown) => e instanceof Error
   ? e.message.replace(/^Error invoking remote method .+?: Error: /, "")
   : "Operation failed.";
 
+function ScanProgress({ folder }: { folder: string }) {
+  const [seconds, setSeconds] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const start = performance.now();
+    let closed = false;
+    let timer: number;
+    async function poll() {
+      const entries = await desktop!.scanProgress().catch(() => null);
+      if (closed) return;
+      setCount(entries);
+      setSeconds(Math.floor((performance.now() - start) / 1000));
+      timer = window.setTimeout(poll, 250);
+    }
+    void poll();
+    return () => { closed = true; clearTimeout(timer); };
+  }, []);
+  async function cancel() {
+    setStopping(true);
+    try {
+      if (!await desktop!.cancelScan()) setStopping(false);
+    } catch {
+      setError("Could not cancel the scan. Try again.");
+      setStopping(false);
+    }
+  }
+  return <section className="scanProgress" aria-label="Scan progress">
+    <div>
+      <strong>{stopping ? "Cancelling…" : "Scanning repository"}</strong>
+      <span> · {seconds}s{count !== null && " · " + count.toLocaleString("en-US") + " entries checked"}</span>
+      <p>{folder}</p>
+      <progress aria-label="Scanning repository" />
+      {error && <p role="alert">{error}</p>}
+    </div>
+    <button className="secondary" disabled={stopping} onClick={cancel}>Cancel scan</button>
+  </section>;
+}
+
 function App() {
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [view, setView] = useState<View>();
   const [path, setPath] = useState("");
   const [error, setError] = useState("");
   const [initializing, setInitializing] = useState(true);
+  const [scanning, setScanning] = useState("");
+  const [retry, setRetry] = useState("");
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
   const [enabled, setEnabled] = useState(true);
@@ -90,6 +132,7 @@ function App() {
 
   async function load(folder: string, item?: Snapshot, result?: Applied) {
     setApplied(result);
+    if (desktop && !item) setScanning(folder);
     setBusy(true);
     setNotice(desktop && !enabled ? "History unavailable. Scans will not be saved." : "");
     setError("");
@@ -105,6 +148,8 @@ function App() {
             },
             { saveHistory: enabled && saveHistory, useConfig },
           );
+      setScanning("");
+      setRetry("");
       if (!item && enabled && saveHistory && id === undefined)
         setNotice("Scan complete. This report was not saved.");
       if (!item && id !== undefined) {
@@ -120,9 +165,11 @@ function App() {
       setView({ path: folder, id, report });
       modal.current?.close();
     } catch (e) {
+      if (desktop && !item) setRetry(folder);
       if (modal.current?.open) setError(message(e));
       else setNotice(result ? "Files created, but the rescan failed. " + message(e) : message(e));
     } finally {
+      setScanning("");
       setBusy(false);
     }
   }
@@ -160,11 +207,14 @@ function App() {
   }
   async function choose() {
     if (!desktop) return open("scan");
+    setBusy(true);
     try {
       const folder = await desktop.selectRepository();
       if (folder) await load(folder);
     } catch (e) {
       setNotice(message(e));
+    } finally {
+      setBusy(false);
     }
   }
   async function exportView(json: boolean) {
@@ -213,6 +263,8 @@ function App() {
                 <h1>{title}</h1>
                 <p title={view?.path}>{view ? view.path : "Scan a local folder to see its quality score and findings."}</p>
               </div>
+              {desktop && view && !retry && <button className="secondary" disabled={busy}
+                onClick={() => load(view.path)}>Rescan</button>}
               {view && <button className="secondary" onClick={previewFiles} disabled={busy}>
                 <Icon name="file" size={15} /> Templates
               </button>}
@@ -230,7 +282,11 @@ function App() {
               <p>Review the new files and add any missing contact details.</p>
             </details>}
             {notice && <p role="status">{notice}</p>}
-            {busy && desktop && (panel !== "templates" || applied) && <p role="status">Scanning repository…</p>}
+            {scanning && <ScanProgress folder={scanning} />}
+            {retry && !busy && <div className="scanProgress">
+              <div><strong>Scan not completed</strong><p>{retry}</p></div>
+              <button className="secondary" onClick={() => load(retry)}>Retry scan</button>
+            </div>}
             {view && (
               <Results key={view.path + ":" + view.id} report={view.report}
                 points={trend(history, view.path, view.id, view.report)} />

@@ -6,6 +6,8 @@ export interface ElectronAPI {
   previewTemplates(): Promise<Preview>;
   applyTemplates(input: Selection): Promise<Applied>;
   selectRepository(): Promise<string | null>;
+  cancelScan(): Promise<boolean>;
+  scanProgress(): Promise<number | null>;
   scan(options: { saveHistory: boolean; useConfig: boolean }): Promise<{ report: Report; id?: number }>;
   history(): Promise<{ enabled: boolean; items: Snapshot[] }>;
   snapshot(id: number): Promise<Report>;

@@ -25,6 +25,7 @@ async function start() {
     },
   });
   const web = win.webContents;
+  web.once("destroyed", () => lifetime.abort());
   web.setWindowOpenHandler(() => ({ action: "deny" }));
   web.on("will-navigate", event => event.preventDefault());
   web.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
@@ -40,6 +41,8 @@ async function start() {
     ipcMain.handle("repo:" + channel, async (event: IpcMainInvokeEvent, input: T) => {
       if (event.sender !== web || event.senderFrame !== web.mainFrame ||
           web.getURL() !== pathToFileURL(ui).href) throw new Error("Untrusted window.");
+      // These two controls may run while the trusted scan invocation is pending.
+      if (channel === "cancelScan" || channel === "scanProgress") return run(input);
       if (working) throw new Error("Another operation is in progress.");
       working = true;
       try { return await run(input); }
@@ -67,6 +70,8 @@ async function start() {
   handle("preview", api.previewTemplates);
   handle("apply", api.applyTemplates);
   handle("select", api.selectRepository);
+  handle("cancelScan", api.cancelScan);
+  handle("scanProgress", api.scanProgress);
   handle("scan", api.scan);
   handle("history", api.history);
   handle("snapshot", api.snapshot);

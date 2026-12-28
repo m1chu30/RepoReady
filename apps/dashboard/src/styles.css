@@ -205,3 +205,9 @@ li small { color: var(--muted); }
   .changes pre { max-height: 30vh; min-height: 120px; }
   .choices button { padding: 4px; }
 }
+
+.scanProgress { display: flex; align-items: center; gap: 16px; margin-block: 16px; padding: 16px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 12px; }
+.scanProgress div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.scanProgress span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.scanProgress progress { display: block; width: 100%; height: 6px; margin-top: 10px; accent-color: var(--focus); }

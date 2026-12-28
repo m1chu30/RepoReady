@@ -20,6 +20,8 @@ export function createService(runtime: Runtime): ElectronAPI {
   let active: string | undefined;
   let templates: ReturnType<typeof createTools>["templates"] | undefined;
   const executable = () => resolveCli(runtime.root, runtime.resources, runtime.packaged, process.env.REPOREADY_CLI);
+  let running: AbortController | undefined;
+  let entries: number | null = null;
   let folder: string | undefined;
   let current: ScanReport | undefined;
   return {
@@ -31,21 +33,43 @@ export function createService(runtime: Runtime): ElectronAPI {
     async applyTemplates(input) {
       if (!active || !templates) throw new Error("Refresh the preview.");
       const result = await templates.apply(active, input);
-      folder = active; // Permit one rescan of this exact repository.
+      folder = active;
       return result;
     },
     async selectRepository() {
-      folder = await runtime.select();
-      return folder ?? null;
+      const picked = await runtime.select();
+      if (picked) folder = picked;
+      return picked ?? null;
+    },
+    async scanProgress() {
+      return running ? entries : null;
+    },
+    async cancelScan() {
+      if (!running || running.signal.aborted) return false;
+      running.abort();
+      return true;
     },
     async scan(options) {
+      if (running) throw new Error("A scan is already running.");
       if (!folder || !options || typeof options !== "object" ||
           !("saveHistory" in options) || typeof options.saveHistory !== "boolean" ||
           !("useConfig" in options) || typeof options.useConfig !== "boolean")
         throw new Error("Select a repository first and check the scan settings.");
       const selected = folder;
-      folder = undefined;
-      const report = await scan(executable(), selected, options.useConfig, runtime.signal);
+      entries = null;
+      running = new AbortController();
+      const signal = AbortSignal.any([runtime.signal, running.signal]);
+      let report: ScanReport;
+      try {
+        report = await scan(executable(), selected, options.useConfig, signal,
+          count => { entries = count; });
+        if (signal.aborted) throw new Error("Scan cancelled.");
+        if (report.truncated || report.unreadableEntries > 0) {
+          throw new Error("Incomplete scan. Check permissions or select a smaller folder. No report saved.");
+        }
+      } finally {
+        running = undefined;
+      }
       active = selected;
       templates = undefined;
       current = report;
@@ -64,6 +88,7 @@ export function createService(runtime: Runtime): ElectronAPI {
       const report = history?.get(id);
       if (!report) throw new Error("This saved report is unavailable.");
       active = history?.list().find(item => item.id === id)?.path;
+      folder = active;
       templates = undefined;
       current = report;
       return report;

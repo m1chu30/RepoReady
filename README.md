@@ -105,6 +105,14 @@ new findings or increases in severity return 1 even if the score stayed
 the same. Invalid reports, duplicate finding keys, incomplete scans,
 unreadable entries and incompatible settings return 2.
 
+## Desktop scan controls
+
+While a scan runs, the desktop app shows elapsed time and the entry counts
+reported by the CLI. The total is unknown. Use **Cancel scan** to stop only
+the current analyzer. **Retry scan** reuses the attempted folder and **Rescan**
+checks the displayed repository again. Cancelled, timed-out, truncated and
+unreadable scans leave the previous report and saved history intact.
+
 ## Creating missing files
 
 In the desktop app or browser dashboard, scan a repository and open **Templates**.

@@ -61,8 +61,7 @@ test("native scan, history reopen, opt-out and exports", async t => {
   const { report, id } = await api.scan(settings);
   assert.ok(id);
   assert.equal(report.findings.some(f => f.ruleId === "DOC002"), false);
-  await assert.rejects(api.scan(settings), /Select a repository/);
-  await api.selectRepository();
+  // A second scan uses the same native selection.
   const next = await api.scan({ saveHistory: false, useConfig: false });
   assert.equal(next.id, undefined);
   assert.ok(next.report.findings.some(f => f.ruleId === "DOC002"));
@@ -88,5 +87,49 @@ test("native scan, history reopen, opt-out and exports", async t => {
   const rescan = await restored.scan(settings);
   assert.ok(!rescan.report.findings.some(f => f.ruleId === "DOC003"));
   assert.equal(rescan.report.files, report.files + 1);
-  await assert.rejects(restored.scan(settings), /Select a repository/);
+  assert.equal((await restored.scan(settings)).report.files, rescan.report.files);
+});
+
+test("real CLI progress, cancellation, retry, timeout and shutdown", {
+  skip: !process.env.REPOREADY_CLI,
+}, async t => {
+  const folder = realpathSync(setup(t));
+  const history = new ScanHistory(":memory:");
+  t.after(() => history.close());
+  let picks = 0;
+  const lifetime = new AbortController();
+  const api = createService({
+    root, history, signal: lifetime.signal, packaged: false, resources: root,
+    select: async () => { picks++; return folder; }, destination: async () => undefined,
+  });
+  const cli = process.env.REPOREADY_CLI!;
+  await assert.rejects(scan(cli, join(folder, "missing"), true, lifetime.signal), /Cannot access/);
+  writeFileSync(join(folder, ".repoready"), "disable = BROKEN\n");
+  await assert.rejects(scan(cli, folder, true, lifetime.signal), /Analyzer failed/);
+  for (let i = 0; i < 520; i++) writeFileSync(join(folder, "file-" + i), "");
+  const progress: number[] = [];
+  await scan(cli, folder, false, lifetime.signal, n => progress.push(n));
+  assert.ok(progress.includes(512));
+  assert.equal(progress.at(-1), 521);
+  await assert.rejects(scan(cli, folder, false, lifetime.signal, undefined, 1), /timed out/);
+  await api.selectRepository();
+  const options = { ...settings, useConfig: false };
+  const pending = api.scan(options);
+  await assert.rejects(api.scan(options), /already running/);
+  assert.equal(await api.cancelScan(), true);
+  await assert.rejects(pending, /cancelled/);
+  assert.equal(await api.cancelScan(), false);
+  assert.equal(await api.scanProgress(), null);
+  assert.deepEqual(history.list(), []);
+  await assert.rejects(api.scan(settings), /Analyzer failed/);
+  assert.deepEqual(history.list(), []);
+  await api.scan(options);
+  await api.scan(options);
+  assert.equal(picks, 1);
+  assert.equal(history.list().length, 2);
+  const closing = api.scan(options);
+  lifetime.abort();
+  await assert.rejects(closing, /cancelled/);
+  await assert.rejects(api.scan(options), /cancelled/);
+  assert.equal(history.list().length, 2);
 });
