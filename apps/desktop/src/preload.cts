@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ElectronAPI } from "../../dashboard/src/desktop.ts";
 
 const api: ElectronAPI = {
+  previewTemplates: () => ipcRenderer.invoke("repo:preview"),
+  applyTemplates: input => ipcRenderer.invoke("repo:apply", input),
   selectRepository: () => ipcRenderer.invoke("repo:select"),
   scan: (options) => ipcRenderer.invoke("repo:scan", options),
   history: () => ipcRenderer.invoke("repo:history"),

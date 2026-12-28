@@ -1,3 +1,4 @@
+import { createTemplates } from "./templates.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -75,6 +76,7 @@ async function invoke(executable: string, args: string[]) {
 
 export function createTools(executable: string) {
   return {
+    templates: createTemplates(args => invoke(executable, args)),
     async config(path: string) {
       const data: unknown = JSON.parse(await invoke(executable, ["config", path]));
       if (!object(data) || !strings(data.disabledRules) || !Array.isArray(data.rules) ||

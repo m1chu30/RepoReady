@@ -181,3 +181,27 @@ li small { color: var(--muted); }
   .trend { margin-top: 18px; }
 }
 @media (max-width: 420px) { .stats { grid-template-columns: 1fr; } }
+
+.templateDialog { width: min(940px, 94vw); margin-block: auto; max-height: 90vh; }
+.templates { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.templates .target, .templates footer, .choices > div { display: flex; align-items: center; gap: 8px; }
+.templates .target { color: var(--fg); }
+.templates footer { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+.templates button:disabled { cursor: not-allowed; }
+.changes { display: grid; grid-template-columns: minmax(210px, 32%) minmax(0, 1fr); gap: 12px; }
+.choices { display: grid; align-content: start; gap: 4px; }
+.choices input { accent-color: var(--focus); cursor: pointer; }
+.choices button { flex: 1; min-width: 0; justify-content: start; text-align: left; padding: 8px; }
+.choices [aria-pressed=true] { color: var(--focus); background: color-mix(in srgb, var(--focus) 12%, transparent); }
+.changes pre, .applied { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+.changes pre { margin: 0; max-height: 46vh; min-height: 220px; overflow: auto; white-space: pre-wrap;
+  font: 12px/1.65 "Cascadia Code", Consolas, monospace; padding: 12px; }
+.hunk { color: var(--focus); }
+.addition, .applied summary { color: var(--ok); }
+.applied { padding: 12px; margin-block: 14px; overflow-wrap: anywhere; }
+.applied p { margin-top: 5px; }
+@media (max-width: 760px) {
+  .changes { grid-template-columns: minmax(0, 1fr); }
+  .changes pre { max-height: 30vh; min-height: 120px; }
+  .choices button { padding: 4px; }
+}

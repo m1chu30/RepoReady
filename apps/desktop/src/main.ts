@@ -64,6 +64,8 @@ async function start() {
       return result.canceled ? undefined : result.filePath;
     },
   });
+  handle("preview", api.previewTemplates);
+  handle("apply", api.applyTemplates);
   handle("select", api.selectRepository);
   handle("scan", api.scan);
   handle("history", api.history);

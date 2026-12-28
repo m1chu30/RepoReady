@@ -4,6 +4,8 @@ import { scanRepository, historyList, snapshot, type Report } from "./api.ts";
 import { trend, type Snapshot } from "./overview.ts";
 import { toJson, toMarkdown } from "./export.ts";
 import { Icon } from "./Icon.tsx";
+import { Templates, templates } from "./Templates.tsx";
+import type { Applied, Preview, Selection } from "../../server/src/templates.ts";
 import { Results } from "./Results.tsx";
 import logo from "./logo.svg";
 import "./styles.css";
@@ -42,7 +44,9 @@ function App() {
   const [saveHistory, setSaveHistory] = useState(true);
   const [useConfig, setUseConfig] = useState(true);
   const [light, setLight] = useState(false);
-  const [panel, setPanel] = useState<"scan" | "history" | "settings" | "export">("scan");
+  const [preview, setPreview] = useState<Preview>();
+  const [applied, setApplied] = useState<Applied>();
+  const [panel, setPanel] = useState<"scan" | "history" | "settings" | "templates" | "export">("scan");
   const modal = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -78,13 +82,14 @@ function App() {
     setPanel(next);
     setError("");
     if (next === "scan") setPath(view?.path ?? "");
-    modal.current?.showModal();
+    if (!modal.current?.open) modal.current?.showModal();
   }
   useEffect(() => {
     if (modal.current?.open && panel === "scan") modal.current.querySelector("input")?.focus();
   }, [panel]);
 
-  async function load(folder: string, item?: Snapshot) {
+  async function load(folder: string, item?: Snapshot, result?: Applied) {
+    setApplied(result);
     setBusy(true);
     setNotice(desktop && !enabled ? "History unavailable. Scans will not be saved." : "");
     setError("");
@@ -116,8 +121,34 @@ function App() {
       modal.current?.close();
     } catch (e) {
       if (modal.current?.open) setError(message(e));
-      else setNotice(message(e));
+      else setNotice(result ? "Files created, but the rescan failed. " + message(e) : message(e));
     } finally {
+      setBusy(false);
+    }
+  }
+  async function previewFiles() {
+    if (!view || busy) return;
+    setPreview(undefined);
+    open("templates");
+    setBusy(true);
+    try {
+      setPreview(await templates(view.path));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyFiles(input: Selection) {
+    if (!view || busy) return;
+    setBusy(true);
+    try {
+      const result = await templates(view.path, input);
+      modal.current?.close();
+      await load(view.path, undefined, result);
+    } catch (e) {
+      setPreview(undefined);
+      setError(message(e));
       setBusy(false);
     }
   }
@@ -182,6 +213,9 @@ function App() {
                 <h1>{title}</h1>
                 <p title={view?.path}>{view ? view.path : "Scan a local folder to see its quality score and findings."}</p>
               </div>
+              {view && <button className="secondary" onClick={previewFiles} disabled={busy}>
+                <Icon name="file" size={15} /> Templates
+              </button>}
               <button className="secondary" onClick={() => open("export")} disabled={busy || !view}>
                 <Icon name="download" size={15} /> Export
               </button>
@@ -189,8 +223,14 @@ function App() {
                 <Icon name="scan" size={15} /> {desktop ? "Select Repository" : "New scan"}
               </button>
             </div>
+            {applied && <details className="applied" open>
+              <summary role="status">Created {applied.created.length} · Skipped {applied.skipped.length}</summary>
+              <p>Created: {applied.created.join(", ")}</p>
+              {!!applied.skipped.length && <p>Skipped: {applied.skipped.join(", ")}</p>}
+              <p>Review the new files and add any missing contact details.</p>
+            </details>}
             {notice && <p role="status">{notice}</p>}
-            {busy && desktop && <p role="status">Scanning repository…</p>}
+            {busy && desktop && (panel !== "templates" || applied) && <p role="status">Scanning repository…</p>}
             {view && (
               <Results key={view.path + ":" + view.id} report={view.report}
                 points={trend(history, view.path, view.id, view.report)} />
@@ -198,6 +238,7 @@ function App() {
           </>
         )}
         <dialog
+          className={panel === "templates" ? "templateDialog" : undefined}
           ref={modal}
           aria-labelledby="modal-heading"
           onCancel={(e) => {
@@ -215,12 +256,17 @@ function App() {
                   ? "Scan history"
                   : panel === "settings"
                     ? "Settings"
-                    : "Export report"}
+                    : panel === "templates" ? "Repository templates" : "Export report"}
             </h2>
             <button aria-label="Close" disabled={busy} onClick={() => modal.current?.close()}>
               <Icon name="close" />
             </button>
           </div>
+          {panel === "templates" && view && (preview
+            ? <Templates key={preview.token} path={view.path} preview={preview} busy={busy} onApply={applyFiles} />
+            : busy ? <p role="status">Preparing preview…</p>
+              : <button className="secondary" onClick={previewFiles}>Refresh preview</button>
+          )}
           {panel === "scan" && (
             <form onSubmit={submit}>
               <label htmlFor="path">Repository folder (full path)</label>

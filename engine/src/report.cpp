@@ -1,4 +1,5 @@
 #include "repoready/report.hpp"
+#include "repoready/init.hpp"
 
 #include <sstream>
 #include <stdexcept>
@@ -36,6 +37,19 @@ const char* boolean(bool value) {
 }
 
 }  // namespace
+
+std::string initJson(const std::vector<InitEntry>& plan) {
+    std::ostringstream out;
+    out << '[';
+    const char* separator = "";
+    for (const auto& entry : plan) {
+        out << separator << "{\"path\":" << quote(entry.path)
+            << ",\"diff\":" << (entry.skipped ? "null" : quote(unifiedDiff(entry))) << '}';
+        separator = ",";
+    }
+    out << ']';
+    return out.str();
+}
 
 std::string configJson(const std::filesystem::path& root) {
     if (!std::filesystem::is_directory(std::filesystem::symlink_status(root))) {

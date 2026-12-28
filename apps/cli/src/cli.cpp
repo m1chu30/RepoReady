@@ -25,7 +25,7 @@ constexpr std::string_view kUsage =
     "\n"
     "Commands:\n"
     "  scan <path> [options]  Analyze a repository (read-only)\n"
-    "  init <path> [--dry-run] Add missing community files\n"
+    "  init <path> [--dry-run [--json]] Add missing community files\n"
     "  config <path>          Print rule definitions and disabled IDs as JSON\n"
     "  dashboard              Start the local dashboard and API\n"
     "  rules                  List analysis rules\n"
@@ -250,18 +250,7 @@ void printPreview(const std::vector<InitEntry>& plan, std::ostream& out) {
     if (!changes) out << "No files to create.\n";
     for (const auto& entry : plan) {
         if (entry.skipped) continue;
-        auto text = entry.content;
-        const auto lines = std::count(text.begin(), text.end(), '\n') + !text.ends_with('\n');
-        out << "\n--- /dev/null\n+++ b/" << entry.path << "\n@@ -0,0 +1," << lines << " @@\n";
-        while (!text.empty()) {
-            const auto end = text.find('\n');
-            out << '+' << text.substr(0, end) << '\n';
-            if (end == text.npos) {
-                out << "\\ No newline at end of file\n";
-                break;
-            }
-            text.remove_prefix(end + 1);
-        }
+        out << '\n' << unifiedDiff(entry);
     }
 }
 
@@ -290,19 +279,26 @@ int run(const std::vector<std::string_view>& args, std::ostream& out, std::ostre
     }
 
     if (command == "init") {
-        if (args.size() < 2 || args.size() > 3 || args[1].empty() ||
-            args[1].starts_with("--") || (args.size() == 3 && args[2] != "--dry-run")) {
-            err << "Error: usage is 'repoready init <path> [--dry-run]'.\n";
+        const bool preview = args.size() >= 3 && args[2] == "--dry-run";
+        const bool json = preview && args.size() == 4 && args[3] == "--json";
+        const bool apply = args.size() >= 5 && args[2] == "--apply";
+        if (args.size() < 2 || args[1].empty() || args[1].starts_with("--") ||
+            !(args.size() == 2 || (preview && args.size() == 3) || json || apply)) {
+            err << "Error: usage is 'repoready init <path> [--dry-run [--json] | --apply <plan> <file>...]'.\n";
             return kExitUsageError;
         }
         try {
             const auto root = pathFromUtf8(args[1]);
-            if (args.size() == 3) {
-                printPreview(planInit(root), out);
+            if (preview) {
+                const auto plan = planInit(root);
+                if (json) out << initJson(plan) << '\n';
+                else printPreview(plan, out);
                 if (!out.flush()) throw std::runtime_error("Cannot write the preview.");
                 return kExitSuccess;
             }
-            const auto paths = initRepository(root, false);
+            const auto paths = apply
+                ? applyPreview(root, args[3], {args.begin() + 4, args.end()})
+                : initRepository(root, false);
             for (const auto& path : paths) out << "Created " << path << '\n';
             if (paths.empty()) out << "No files to create.\n";
             else out << "Review the templates and fill in contact details.\n";

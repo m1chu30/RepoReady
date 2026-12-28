@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { isAbsolute } from "node:path";
 import type { Scan, ScanReport, createTools } from "./engine.ts";
 import type { loadWeb } from "./web.ts";
+import type { Selection } from "./templates.ts";
 import type { History } from "./history.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -60,7 +61,7 @@ async function readScan(request: IncomingMessage) {
   if (path.startsWith("\\\\") || path.startsWith("//")) {
     throw new HttpError(400, "Network paths are not supported");
   }
-  return { path, saveHistory, useConfig, format };
+  return { path, saveHistory, useConfig, format, body };
 }
 
 function saveReport(history: History, path: string, report: ScanReport, response: ServerResponse) {
@@ -128,6 +129,18 @@ export function createApp(scan: Scan, history: History = "off",
         if (saveHistory) saveReport(history, path, report, response);
         else response.setHeader("X-RepoReady-History", "skipped");
         send(response, 200, report);
+      } else if (tools && request.method === "POST" &&
+          (request.url === "/api/templates/preview" || request.url === "/api/templates/apply")) {
+        const origin = request.headers.origin;
+        if (origin && origin !== "http://" + request.headers.host) throw new HttpError(403, "Forbidden origin");
+        const { path, body } = await readScan(request);
+        const preview = request.url.endsWith("/preview");
+        try {
+          send(response, 200, preview ? await tools.templates.preview(path)
+            : await tools.templates.apply(path, body as Selection));
+        } catch (e) {
+          throw new HttpError(preview ? 422 : 409, e instanceof Error ? e.message : "Template operation failed.");
+        }
       } else if (tools && request.method === "POST" && request.url === "/api/config") {
         const { path } = await readScan(request);
         try {

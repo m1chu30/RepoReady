@@ -1,5 +1,5 @@
 const { _electron } = require("../build/runner/node_modules/playwright-core");
-const { mkdirSync, writeFileSync, readFileSync, mkdtempSync } = require("node:fs");
+const { readdirSync, mkdirSync, writeFileSync, readFileSync, mkdtempSync } = require("node:fs");
 const { join, resolve, dirname } = require("node:path");
 const assert = require("node:assert/strict");
 const { desktopBuild } = require("../apps/desktop/build-version.ts");
@@ -42,6 +42,25 @@ async function run(restart) {
       await page.locator(".score strong").filter({hasText:"65%"}).waitFor();
       await shot("history");
       console.log("Restart and previous scan OK");
+      await button("Templates").click();
+      const choice = page.getByRole("checkbox", { name: "Create SECURITY.md" });
+      await choice.check();
+      assert.match(await page.locator("pre").innerText(), /\+\+\+ b\/SECURITY\.md/);
+      await shot("templates");
+      await button("Review changes").click();
+      await button("Back").click();
+      await button("Close").click();
+      assert.deepEqual(readdirSync(repo).sort(), ["LICENSE", "README.md"]);
+      await button("Templates").click();
+      await choice.check();
+      await button("Review changes").click();
+      await button("Apply").click();
+      await page.locator(".applied summary").filter({hasText:"Created 1"}).waitFor();
+      await page.locator(".bars button").nth(2).waitFor();
+      assert.equal((await page.evaluate(() => window.electronAPI.history())).items.length, 3);
+      assert.deepEqual(readdirSync(repo).sort(), ["LICENSE", "README.md", "SECURITY.md"]);
+      assert.match(readFileSync(join(repo,"SECURITY.md"), "utf8"), /Security policy/);
+      console.log("Template preview, cancellation, selective apply and rescan OK");
       return;
     }
     await app.evaluate(({dialog}, {repo,work})=>{
