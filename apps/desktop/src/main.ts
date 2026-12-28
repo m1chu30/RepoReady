@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { updateService, releaseUrl } from "../../server/src/updates.ts";
+import { shell, app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ScanHistory } from "../../server/src/history.ts";
@@ -37,12 +38,11 @@ async function start() {
     console.warn("Local scan history is unavailable.");
   }
   let working = false;
-  function handle<T>(channel: string, run: (input: T) => unknown) {
+  function handle<T>(channel: string, run: (input: T) => unknown, concurrent = false) {
     ipcMain.handle("repo:" + channel, async (event: IpcMainInvokeEvent, input: T) => {
       if (event.sender !== web || event.senderFrame !== web.mainFrame ||
           web.getURL() !== pathToFileURL(ui).href) throw new Error("Untrusted window.");
-      // These two controls may run while the trusted scan invocation is pending.
-      if (channel === "cancelScan" || channel === "scanProgress") return run(input);
+      if (concurrent) return run(input);
       if (working) throw new Error("Another operation is in progress.");
       working = true;
       try { return await run(input); }
@@ -69,11 +69,16 @@ async function start() {
   });
   handle("preview", api.previewTemplates);
   handle("apply", api.applyTemplates);
+  const updates = updateService();
+  handle<boolean>("updates", manual => updates(manual === true), true);
+  handle<string>("openRelease", version => shell.openExternal(releaseUrl(version, process.platform)), true);
   handle("select", api.selectRepository);
-  handle("cancelScan", api.cancelScan);
-  handle("scanProgress", api.scanProgress);
+  handle("cancelScan", api.cancelScan, true);
+  handle("scanProgress", api.scanProgress, true);
   handle("scan", api.scan);
   handle("history", api.history);
+  handle("deleteScan", api.deleteScan);
+  handle("clearHistory", api.clearHistory);
   handle("snapshot", api.snapshot);
   handle("export", api.exportReport);
   await win.loadFile(ui);

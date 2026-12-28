@@ -1,3 +1,4 @@
+import { updateService } from "./updates.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
 import type { Scan, ScanReport, createTools } from "./engine.ts";
@@ -109,6 +110,7 @@ function handleHistory(history: History, request: IncomingMessage, response: Ser
 
 export function createApp(scan: Scan, history: History = "off",
     tools?: ReturnType<typeof createTools>, web?: ReturnType<typeof loadWeb>): Server {
+  const updates = updateService();
   return createServer(async (request, response) => {
     try {
       // Rejecting other Host names protects against DNS rebinding.
@@ -116,7 +118,12 @@ export function createApp(scan: Scan, history: History = "off",
         throw new HttpError(403, "Forbidden host");
       }
 
-      if (request.method === "GET" && request.url === "/api/health") {
+      if (request.method === "POST" && request.url === "/api/updates") {
+        const mode = request.headers["x-repoready-check"];
+        if (mode !== "auto" && mode !== "manual") throw new HttpError(400, "Invalid update check");
+        try { send(response, 200, await updates(mode === "manual")); }
+        catch { send(response, 503, { error: "Update check unavailable" }); }
+      } else if (request.method === "GET" && request.url === "/api/health") {
         send(response, 200, { status: "ok" });
       } else if (request.method === "POST" && request.url === "/api/scan") {
         const { path, saveHistory, useConfig } = await readScan(request);

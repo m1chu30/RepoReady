@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import type { ElectronAPI } from "../../dashboard/src/desktop.ts";
+import type { RepositoryAPI } from "../../dashboard/src/desktop.ts";
 import type { ScanHistory } from "../../server/src/history.ts";
 import { createTools, type ScanReport } from "../../server/src/engine.ts";
 import { toJson, toMarkdown } from "../../dashboard/src/export.ts";
@@ -15,7 +15,7 @@ interface Runtime {
   destination(extension: string): Promise<string | undefined>;
 }
 
-export function createService(runtime: Runtime): ElectronAPI {
+export function createService(runtime: Runtime): RepositoryAPI {
   const { history } = runtime;
   let active: string | undefined;
   let templates: ReturnType<typeof createTools>["templates"] | undefined;
@@ -23,7 +23,15 @@ export function createService(runtime: Runtime): ElectronAPI {
   let running: AbortController | undefined;
   let entries: number | null = null;
   let folder: string | undefined;
+  let currentId: number | undefined;
   let current: ScanReport | undefined;
+  function clearCurrent() {
+    current = undefined;
+    currentId = undefined;
+    active = undefined;
+    templates = undefined;
+    folder = undefined;
+  }
   return {
     async previewTemplates() {
       if (!active) throw new Error("Scan a repository first.");
@@ -78,10 +86,25 @@ export function createService(runtime: Runtime): ElectronAPI {
         try { id = history.save(selected, report); }
         catch { console.warn("Scan completed but could not be saved."); }
       }
+      currentId = id;
       return { report, id };
     },
     async history() {
       return { enabled: !!history, items: history?.list() ?? [] };
+    },
+    async deleteScan(id) {
+      if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid scan ID.");
+      if (!history?.remove(id)) throw new Error("Saved scan unavailable.");
+      if (id === currentId) {
+        clearCurrent();
+      }
+    },
+    async clearHistory() {
+      if (!history) throw new Error("History unavailable.");
+      history.clear();
+      if (currentId !== undefined) {
+        clearCurrent();
+      }
     },
     async snapshot(id) {
       if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) throw new Error("Invalid scan ID.");
@@ -90,6 +113,7 @@ export function createService(runtime: Runtime): ElectronAPI {
       active = history?.list().find(item => item.id === id)?.path;
       folder = active;
       templates = undefined;
+      currentId = id;
       current = report;
       return report;
     },

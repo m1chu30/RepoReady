@@ -33,6 +33,10 @@ test("cancelled selection, invalid IPC and missing tools are handled", async t =
   await assert.rejects(api.previewTemplates(), /Scan a repository/);
   assert.equal(await api.selectRepository(), null);
   await assert.rejects(api.scan(settings), /Select a repository/);
+  await assert.rejects(api.clearHistory(), /unavailable/);
+  await assert.rejects(api.deleteScan(1), /unavailable/);
+  for (const id of [-1,0,1.5,NaN,Number.MAX_SAFE_INTEGER+1])
+    await assert.rejects(api.deleteScan(id), /Invalid/);
   await assert.rejects(api.snapshot(-1), /Invalid scan ID/);
   await assert.rejects(api.exportReport("json"), /Invalid export/);
   await assert.rejects(scan(join(root, "missing"), root, true, signal), /Could not start/);
@@ -84,10 +88,25 @@ test("native scan, history reopen, opt-out and exports", async t => {
   const result = await restored.applyTemplates(selection);
   assert.deepEqual(result.created, selection.selected);
   await assert.rejects(restored.applyTemplates(selection), /expired/);
-  const rescan = await restored.scan(settings);
+  const rescan = await restored.scan({ ...settings, saveHistory: false });
   assert.ok(!rescan.report.findings.some(f => f.ruleId === "DOC003"));
   assert.equal(rescan.report.files, report.files + 1);
-  assert.equal((await restored.scan(settings)).report.files, rescan.report.files);
+  assert.equal((await restored.scan({ ...settings, saveHistory: false })).report.files, rescan.report.files);
+  await restored.snapshot(id);
+  const second = history.save(folder, report);
+  await restored.deleteScan(id);
+  await assert.rejects(restored.deleteScan(id), /unavailable/);
+  await assert.rejects(restored.exportReport("json"), /Invalid export/);
+  assert.deepEqual((await restored.history()).items.map(item => item.id), [second]);
+  await restored.snapshot(second);
+  await restored.clearHistory();
+  await assert.rejects(restored.previewTemplates(), /Scan a repository/);
+  await assert.rejects(restored.scan(settings), /Select a repository/);
+  await assert.rejects(restored.exportReport("json"), /Invalid export/);
+  history.close();
+  history = new ScanHistory(file);
+  assert.deepEqual(history.list(), []);
+  assert.equal(readFileSync(join(folder,"README.md"),"utf8"), "# Test");
 });
 
 test("real CLI progress, cancellation, retry, timeout and shutdown", {

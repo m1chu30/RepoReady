@@ -12,7 +12,9 @@ mkdirSync("build/evidence", { recursive: true });
 writeFileSync(join(repo,"README.md"), "# Test");
 async function run(restart) {
   const app = await _electron.launch({ executablePath: exe, cwd: dirname(exe),
-    env: { ...process.env, Path: join(process.env.SystemRoot, "System32"),
+    env: { ...process.env, ...(process.platform === "win32"
+      ? { Path: join(process.env.SystemRoot, "System32") }
+      : { PATH: "/usr/bin:/bin", XDG_CONFIG_HOME: join(work, "config") }),
       REPOREADY_CLI: join(work, "missing.exe") }, timeout: 30000 });
   let page;
   try {
@@ -31,12 +33,12 @@ async function run(restart) {
     assert.deepEqual(await about.locator("p").allTextContents(),
       ["Desktop v" + version, "Engine v" + engineVersion]);
     await shot("about");
-    await button("Close").click();
+    await button("Results").click();
     if (restart) {
       await page.locator(".score strong").waitFor();
       assert.equal(await score(), "75%");
       await button("History").click();
-      const saved = page.locator("dialog .saved");
+      const saved = page.locator(".historyEntry .scanRow");
       assert.equal(await saved.count(),2);
       await saved.last().click();
       await page.locator(".score strong").filter({hasText:"65%"}).waitFor();
@@ -61,9 +63,15 @@ async function run(restart) {
       assert.deepEqual(readdirSync(repo).sort(), ["LICENSE", "README.md", "SECURITY.md"]);
       assert.match(readFileSync(join(repo,"SECURITY.md"), "utf8"), /Security policy/);
       console.log("Template preview, cancellation, selective apply and rescan OK");
+      await button("History").click();
+      await page.locator(".historyEntry .delete").first().click();
+      await page.locator(".historyEntry").nth(2).waitFor({state:"detached"});
+      assert.equal((await page.evaluate(() => window.electronAPI.history())).items.length, 2);
+      assert.match(readFileSync(join(repo,"SECURITY.md"), "utf8"), /Security policy/);
+      console.log("History deletion preserved the generated file");
       return;
     }
-    await app.evaluate(({dialog}, {repo,work})=>{
+    await app.evaluate(({dialog}, {repo,work,separator})=>{
       let cancel = true;
       dialog.showOpenDialog = async (_, options) => {
         if (!options.properties.includes("openDirectory")) throw Error("Wrong picker");
@@ -71,9 +79,9 @@ async function run(restart) {
         return {canceled:false,filePaths:[repo]};
       };
       dialog.showSaveDialog = async (_, options) => ({
-        canceled:false,filePath:work+"\\"+options.defaultPath
+        canceled:false,filePath:work+separator+options.defaultPath
       });
-    },{repo,work});
+    },{repo,work,separator:require("node:path").sep});
     await button("Select Repository").click();
     await page.waitForFunction(async()=> (await window.electronAPI.history()).items.length===0);
     await button("Select Repository").click();

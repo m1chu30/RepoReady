@@ -1,17 +1,17 @@
 import { StrictMode, useEffect, useRef, useState, type SubmitEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { scanRepository, historyList, snapshot, type Report } from "./api.ts";
+import { usePreference } from "./preferences.ts";
+import { deleteHistory, scanRepository, historyList, snapshot, type Report } from "./api.ts";
 import { trend, type Snapshot } from "./overview.ts";
 import { toJson, toMarkdown } from "./export.ts";
 import { Icon } from "./Icon.tsx";
 import { Templates, templates } from "./Templates.tsx";
 import type { Applied, Preview, Selection } from "../../server/src/templates.ts";
 import { Results } from "./Results.tsx";
+import { Home, HistoryPage, projectName } from "./Pages.tsx";
 import logo from "./logo.svg";
 import "./styles.css";
-import { version as webVersion } from "../package.json";
-
-declare const DESKTOP_BUILD: { version: string; engineVersion: string } | null;
+import { build, version, useUpdates } from "./UpdatesPanel.tsx";
 
 type View = { path: string; report: Report; id?: number };
 
@@ -27,10 +27,10 @@ function download(report: Report, json: boolean) {
 }
 
 const desktop = window.electronAPI;
-const version = DESKTOP_BUILD?.version ?? webVersion;
-const message = (e: unknown) => e instanceof Error
-  ? e.message.replace(/^Error invoking remote method .+?: Error: /, "")
-  : "Operation failed.";
+const message = (e: unknown) =>
+  e instanceof Error
+    ? e.message.replace(/^Error invoking remote method .+?: Error: /, "")
+    : "Operation failed.";
 
 function ScanProgress({ folder }: { folder: string }) {
   const [seconds, setSeconds] = useState(0);
@@ -73,6 +73,7 @@ function ScanProgress({ folder }: { folder: string }) {
 }
 
 function App() {
+  const updates = useUpdates();
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [view, setView] = useState<View>();
   const [path, setPath] = useState("");
@@ -83,12 +84,30 @@ function App() {
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState("");
   const [enabled, setEnabled] = useState(true);
-  const [saveHistory, setSaveHistory] = useState(true);
+  const [saving, setSaving] = usePreference("saveHistory", "on");
+  const saveHistory = saving === "on";
   const [useConfig, setUseConfig] = useState(true);
-  const [light, setLight] = useState(false);
   const [preview, setPreview] = useState<Preview>();
   const [applied, setApplied] = useState<Applied>();
-  const [panel, setPanel] = useState<"scan" | "history" | "settings" | "templates" | "export">("scan");
+  const [light, setLight] = useState(() => {
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved) return saved === "light";
+    } catch {
+      /* storage blocked: follow the system */
+    }
+    return matchMedia("(prefers-color-scheme: light)").matches;
+  });
+  const [page, setPage] = useState<"home" | "results" | "history" | "settings">("home");
+  function theme(next: boolean) {
+    setLight(next);
+    try {
+      localStorage.setItem("theme", next ? "light" : "dark");
+    } catch {
+      /* applies to this session only */
+    }
+  }
+  const [panel, setPanel] = useState<"scan" | "templates" | "export">("scan");
   const modal = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -106,7 +125,10 @@ function App() {
           if (active) setView({ path: first.path, id: first.id, report });
         }
       } catch {
-        if (active) setNotice("Could not load scan history.");
+        if (active) {
+          setEnabled(false);
+          setNotice("Could not load scan history.");
+        }
       } finally {
         if (active) {
           setBusy(false);
@@ -119,6 +141,44 @@ function App() {
       active = false;
     };
   }, []);
+
+  async function removeScan(id: number | "all") {
+    if (busy || !enabled) return;
+    if (
+      id === "all" &&
+      !window.confirm(
+        "Delete all saved scan paths and reports from this device? This cannot be undone. Repository files will not change.",
+      )
+    )
+      return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await deleteHistory(id);
+      const deleted = view?.id !== undefined && (id === "all" || view.id === id);
+      if (deleted) {
+        setView(undefined);
+        setRetry("");
+        setApplied(undefined);
+        setPath("");
+      }
+      setHistory((items) => items.filter((item) => id !== "all" && item.id !== id));
+      const result = await historyList();
+      setHistory(result.items);
+      setEnabled(result.enabled);
+      const first = result.items[0];
+      if (deleted && first) {
+        const report = await snapshot(first.id);
+        setView({ path: first.path, id: first.id, report });
+      }
+    } catch (e) {
+      if (modal.current?.open) setError(message(e));
+      else setNotice(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function open(next: typeof panel) {
     setPanel(next);
@@ -163,6 +223,7 @@ function App() {
         }
       }
       setView({ path: folder, id, report });
+      setPage("results");
       modal.current?.close();
     } catch (e) {
       if (desktop && !item) setRetry(folder);
@@ -229,31 +290,40 @@ function App() {
       setError(message(e));
     }
   }
-  const title = view ? view.path.split(/[\\/]/).filter(Boolean).at(-1) || view.path : "Select a repository";
+  const title =
+    page === "results"
+      ? view
+        ? projectName(view.path)
+        : "Scan results"
+      : page === "home"
+        ? "Home"
+        : page === "history"
+          ? "History"
+          : "Settings";
+  const scanLabel = desktop ? "Select Repository" : "New scan";
   return (
     <div className={light ? "shell light" : "shell"}>
       <header className="topbar">
         <div className="brand">
           <img src={logo} alt="" />
           RepoReady
-          <small>{desktop ? "Desktop" : "Web"} &middot; v{version}</small>
+          <small>
+            {desktop ? "Desktop" : "Web"} &middot; v{version}
+          </small>
         </div>
         <nav>
-          <button disabled={busy} onClick={() => open("history")}>
-            <Icon name="history" size={15} /> History
-          </button>
-          <button disabled={busy} onClick={() => open("settings")}>
-            <Icon name="settings" size={15} /> Settings
-          </button>
-          <button
-            onClick={() => setLight(!light)}
-            aria-label={light ? "Use dark theme" : "Use light theme"}
-          >
+          {(["home", "results", "history", "settings"] as const).map((p) => (
+            <button key={p} aria-current={page === p ? "page" : undefined} onClick={() => setPage(p)}>
+              {p[0].toUpperCase() + p.slice(1)}
+            </button>
+          ))}
+          <button onClick={() => theme(!light)} aria-label={light ? "Use dark theme" : "Use light theme"}>
             <Icon name={light ? "moon" : "sun"} size={15} />
           </button>
         </nav>
       </header>
       <main id="dashboard">
+        {updates.banner}
         {initializing ? (
           <p role="status">Loading dashboard…</p>
         ) : (
@@ -261,21 +331,23 @@ function App() {
             <div className="actions">
               <div className="repo">
                 <h1>{title}</h1>
-                <p title={view?.path}>{view ? view.path : "Scan a local folder to see its quality score and findings."}</p>
+                {page === "results" && view && <p title={view.path}>{view.path}</p>}
               </div>
-              {desktop && view && !retry && <button className="secondary" disabled={busy}
-                onClick={() => load(view.path)}>Rescan</button>}
-              {view && <button className="secondary" onClick={previewFiles} disabled={busy}>
-                <Icon name="file" size={15} /> Templates
-              </button>}
-              <button className="secondary" onClick={() => open("export")} disabled={busy || !view}>
-                <Icon name="download" size={15} /> Export
-              </button>
+              {page === "results" && <>
+                {desktop && view && !retry && <button className="secondary" disabled={busy}
+                  onClick={() => load(view.path)}>Rescan</button>}
+                {view && <button className="secondary" onClick={previewFiles} disabled={busy}>
+                  <Icon name="file" size={15} /> Templates
+                </button>}
+                <button className="secondary" onClick={() => open("export")} disabled={busy || !view}>
+                  <Icon name="download" size={15} /> Export
+                </button>
+              </>}
               <button className="primary" onClick={choose} disabled={busy}>
-                <Icon name="scan" size={15} /> {desktop ? "Select Repository" : "New scan"}
+                <Icon name="scan" size={15} /> {scanLabel}
               </button>
             </div>
-            {applied && <details className="applied" open>
+            {page === "results" && applied && <details className="applied" open>
               <summary role="status">Created {applied.created.length} · Skipped {applied.skipped.length}</summary>
               <p>Created: {applied.created.join(", ")}</p>
               {!!applied.skipped.length && <p>Skipped: {applied.skipped.join(", ")}</p>}
@@ -287,9 +359,79 @@ function App() {
               <div><strong>Scan not completed</strong><p>{retry}</p></div>
               <button className="secondary" onClick={() => load(retry)}>Retry scan</button>
             </div>}
-            {view && (
-              <Results key={view.path + ":" + view.id} report={view.report}
-                points={trend(history, view.path, view.id, view.report)} />
+            {busy && !scanning && (
+              <p role="status" className="progress">
+                Working…
+              </p>
+            )}
+            {page === "home" && (
+              <Home
+                items={history}
+                enabled={enabled}
+                busy={busy}
+                action={scanLabel}
+                onScan={choose}
+                onOpen={(item) => load(item.path, item)}
+              />
+            )}
+            {page === "results" &&
+              (view ? (
+                <Results
+                  key={view.path + ":" + view.id}
+                  report={view.report}
+                  points={trend(history, view.path, view.id, view.report)}
+                />
+              ) : (
+                <p className="blank">No report open. Scan a repository to see its readiness score.</p>
+              ))}
+            {page === "history" && (
+              <HistoryPage
+                onRemove={removeScan}
+                items={history}
+                enabled={enabled}
+                busy={busy}
+                onOpen={(item) => load(item.path, item)}
+              />
+            )}
+            {page === "settings" && (
+              <div className="settings">
+                {build && (
+                  <section aria-label="About RepoReady">
+                    <h3>About RepoReady</h3>
+                    <p>Desktop v{version}</p>
+                    <p>Engine v{build.engineVersion}</p>
+                  </section>
+                )}
+                <h2>Appearance</h2>
+                <label>
+                  <input type="checkbox" checked={light} onChange={(e) => theme(e.target.checked)} /> Light
+                  theme
+                </label>
+                <h2>Scanning</h2>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={useConfig}
+                    onChange={(e) => setUseConfig(e.target.checked)}
+                  />{" "}
+                  Apply .repoready configuration for this session
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!enabled}
+                    checked={enabled && saveHistory}
+                    onChange={(e) => setSaving(e.target.checked ? "on" : "off")}
+                  />{" "}
+                  Save scans to local history
+                </label>
+                <h2>Privacy</h2>
+                <p>
+                  Scans run locally. Saved history includes folder paths and complete reports. Turning off
+                  saving keeps existing records. Delete records in History.
+                </p>
+                {updates.settings}
+              </div>
             )}
           </>
         )}
@@ -305,15 +447,7 @@ function App() {
           }}
         >
           <div className="dialogHead">
-            <h2 id="modal-heading">
-              {panel === "scan"
-                ? "Scan repository"
-                : panel === "history"
-                  ? "Scan history"
-                  : panel === "settings"
-                    ? "Settings"
-                    : panel === "templates" ? "Repository templates" : "Export report"}
-            </h2>
+            <h2 id="modal-heading">{panel === "scan" ? "Scan repository" : panel === "templates" ? "Repository templates" : "Export report"}</h2>
             <button aria-label="Close" disabled={busy} onClick={() => modal.current?.close()}>
               <Icon name="close" />
             </button>
@@ -339,61 +473,11 @@ function App() {
               </button>
             </form>
           )}
-          {panel === "settings" && (
-            <div className="settings">
-              {DESKTOP_BUILD && (
-                <section aria-label="About RepoReady">
-                  <h3>About RepoReady</h3>
-                  <p>Desktop v{version}</p>
-                  <p>Engine v{DESKTOP_BUILD.engineVersion}</p>
-                </section>
-              )}
-              <p>Preferences for this session</p>
-              <label>
-                <input type="checkbox" checked={light} onChange={(e) => setLight(e.target.checked)} /> Light
-                theme
-              </label>
-              <label>
-                <input type="checkbox" checked={useConfig} onChange={(e) => setUseConfig(e.target.checked)} />{" "}
-                Apply .repoready configuration
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={!enabled}
-                  checked={enabled && saveHistory}
-                  onChange={(e) => setSaveHistory(e.target.checked)}
-                />{" "}
-                Save scans to local history
-              </label>
-            </div>
-          )}
-          {panel === "history" &&
-            (!enabled ? (
-              <p>History is unavailable.</p>
-            ) : history.length ? (
-              history.map((item) => (
-                <button key={item.id} className="saved" disabled={busy} onClick={() => load(item.path, item)}>
-                  <span>
-                    {item.path}
-                    <br />
-                    <time>{new Date(item.scannedAt).toLocaleString()}</time>
-                  </span>
-                  <b>{item.truncated ? "Partial" : item.score + "%"}</b>
-                </button>
-              ))
-            ) : (
-              <p>No saved scans available.</p>
-            ))}
           {panel === "export" && (
             <>
-              <p>{title} · All findings</p>
+              <p>{view && projectName(view.path)} · All findings</p>
               {[true, false].map((json) => (
-                <button
-                  className="saved"
-                  key={String(json)}
-                  onClick={() => exportView(json)}
-                >
+                <button className="saved" key={String(json)} onClick={() => exportView(json)}>
                   {json ? "Export JSON" : "Export Markdown"}
                   <Icon name="download" />
                 </button>

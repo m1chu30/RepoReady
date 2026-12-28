@@ -96,7 +96,11 @@ export function Results({ report, points }: { report: Report; points: Point[] })
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
         e.preventDefault();
         search.current?.focus();
       }
@@ -119,8 +123,16 @@ export function Results({ report, points }: { report: Report; points: Point[] })
   const byPath = new Map<string, Finding[]>();
   for (const f of report.findings) byPath.set(f.path, [...(byPath.get(f.path) ?? []), f]);
   const hotspots = [...byPath].sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+  const categories = new Map<string, number>();
+  for (const f of report.findings) {
+    const prefix = f.ruleId.replace(/[^A-Za-z].*$/, "");
+    const name =
+      { DOC: "Documentation", CFG: "Configuration", CI: "CI", SEC: "Security" }[prefix] ??
+      (prefix || "Other");
+    categories.set(name, (categories.get(name) ?? 0) + 1);
+  }
   const languages = Object.entries(report.languages).sort((a, b) => b[1] - a[1]);
-  const previous = points.at(-2);
+  const previous = report.truncated ? undefined : points.at(-2);
   const delta = previous ? points[points.length - 1]!.score - previous.score : undefined;
   const most = hotspots[0]?.[1].length ?? 1;
   const total = languages.reduce((sum, [, n]) => sum + n, 0);
@@ -129,7 +141,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
       {report.truncated && <p role="alert">Entry limit reached. This report is incomplete.</p>}
       <section className="overview" aria-label="Quality overview">
         <div className="score">
-          <span>Quality Score</span>
+          <span>Readiness score</span>
           <strong>
             {score ?? "—"}
             {score !== undefined && <em>%</em>}
@@ -139,6 +151,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
               <i key={i} className={i < Math.round((score ?? 0) * 0.4) ? "on" : ""} />
             ))}
           </div>
+          <p>Based on enabled checks. This score cannot guarantee security or code quality.</p>
         </div>
         <div className="trend">
           <History points={points} />
@@ -160,6 +173,15 @@ export function Results({ report, points }: { report: Report; points: Point[] })
           </dl>
         </div>
       </section>
+      {categories.size > 0 && (
+        <ul className="categories" aria-label="Findings by category">
+          {[...categories].map(([name, n]) => (
+            <li key={name}>
+              {name} <b>{n}</b>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="insights">
         <section>
           <h2>Hotspots</h2>
@@ -188,6 +210,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
         </section>
         <section>
           <h2>Languages</h2>
+          {!total && <p>No recognized source files.</p>}
           <div className="langs" aria-hidden="true">
             {languages.map(([name, n]) => (
               <i key={name} style={{ flexGrow: n }} />
@@ -197,7 +220,10 @@ export function Results({ report, points }: { report: Report; points: Point[] })
             {languages.map(([name, n]) => (
               <li key={name}>
                 <i />
-                {name} <small>{Math.round((n / total) * 100)}% · {n}</small>
+                {name}{" "}
+                <small>
+                  {total ? +((n / total) * 100).toFixed(1) : 0}% · {n}
+                </small>
               </li>
             ))}
           </ul>
@@ -241,7 +267,11 @@ export function Results({ report, points }: { report: Report; points: Point[] })
                 if (!step) return;
                 e.preventDefault();
                 const rows = e.currentTarget.querySelectorAll<HTMLButtonElement>(".row");
-                const next = Math.min(Math.max(selected + step, 0), rows.length - 1);
+                const focused = Array.from(rows).indexOf(e.target as HTMLButtonElement);
+                const next = Math.min(
+                  Math.max((focused < 0 ? selected : focused) + step, 0),
+                  rows.length - 1,
+                );
                 setSelected(next);
                 rows[next]?.focus();
               }}
@@ -253,6 +283,7 @@ export function Results({ report, points }: { report: Report; points: Point[] })
                       <Icon name={levelOf(f)} size={15} />
                     </span>
                     <span>
+                      <small className="rowRule">{f.ruleId}</small>
                       {f.description}
                       <code>{f.path}</code>
                     </span>
