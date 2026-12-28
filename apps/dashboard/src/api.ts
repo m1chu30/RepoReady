@@ -8,6 +8,14 @@ export async function historyList(): Promise<{ enabled: boolean; items: Snapshot
   return response.json();
 }
 
+export async function deleteHistory(id: number | "all"): Promise<void> {
+  if (id !== "all" && (!Number.isSafeInteger(id) || id < 1)) throw new Error("Invalid scan ID.");
+  const desktop = window.electronAPI;
+  if (desktop) return id === "all" ? desktop.clearHistory() : desktop.deleteScan(id);
+  const response = await fetch(id === "all" ? "/api/history" : "/api/history/" + id, { method: "DELETE" });
+  if (!response.ok) throw new Error("Could not delete the saved scan history.");
+}
+
 export async function snapshot(id: number): Promise<Report> {
   if (typeof window !== "undefined" && window.electronAPI) return window.electronAPI.snapshot(id);
   const response = await fetch("/api/history/" + id);

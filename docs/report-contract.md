@@ -155,3 +155,12 @@ Errors have the form `{"error":"message"}`.
 - The server sends no CORS headers. The dashboard uses the Vite `/api` proxy
   during development. A desktop app must call the API from the Electron main
   process, not directly from a `file://` page.
+
+### Desktop update checks
+
+POST `/api/updates` requires the header `X-RepoReady-Check` set to `auto` or
+`manual`. Returns compatible published desktop releases (version, beta flag,
+notes and official release URL), or 503 if unavailable. Only the public GitHub
+releases list is requested. No local paths, reports or credentials are sent.
+Automatic checks run on opening the UI and every six hours unless disabled.
+Manual checks have a one-minute cooldown. No installers are downloaded.

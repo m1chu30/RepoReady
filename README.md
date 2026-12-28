@@ -1,18 +1,194 @@
+<p align="center"><img src="apps/dashboard/src/logo.svg" width="72" alt="RepoReady purple cube"></p>
+
 # RepoReady
 
-Make every repository ready for its next contributor.
+**Make every repository ready for its next contributor.** Find broken setup instructions, missing project files and gaps in CI before someone opens an issue. Run a read-only scan locally or check every pull request.
 
-RepoReady checks documentation, build workflows and repository hygiene.
-The CLI, GitHub Action and local browser dashboard use the same C++20
-engine. A desktop application is planned.
+[![MIT](https://img.shields.io/badge/license-MIT-7366de)](LICENSE)
+[![Windows x64 desktop beta 1](https://img.shields.io/badge/Windows_x64-desktop_beta_1-7366de)](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.1)
+[![CLI 0.2.0](https://img.shields.io/badge/CLI-0.2.0-357555)](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0)
 
-## Installation
+**[Download the Windows desktop beta](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.1)** · [CLI and browser dashboard](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0) · [GitHub Action](#github-action) · [Build from source](#build-from-source)
 
-For 0.2.0 builds, extract the archive for your system and keep the
-`dashboard` folder next to the executable. The CLI works standalone.
-For the browser dashboard, install Node.js 24.12 or newer, run
-`./repoready dashboard` (`.\repoready.exe dashboard` on Windows), and open
-the printed local URL. Stop the server with Ctrl+C.
+*Beta 2 preview · A real scan of the Orbit Notes demo project.*
+
+![Development dashboard showing the Orbit Notes sample scan with readiness score, file hotspots, language breakdown and suggested fixes](docs/images/dashboard.png)
+
+## Installation and first scan
+
+| Interface | Published builds | First scan |
+| --- | --- | --- |
+| Desktop beta 1 | Windows x64 | Install, choose **Select Repository** and pick the project root. No extra runtime required. |
+| CLI 0.2.0 | Windows x64, Linux x64, macOS arm64 | Extract the archive and run the executable with `scan .` from your project. |
+| Local browser dashboard | Same archives as the CLI | Keep the adjacent `dashboard` folder. Install Node.js 24.12+, run `repoready dashboard` and open the printed local URL. |
+
+### Windows desktop
+
+The [beta installer](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.1/RepoReady-Setup-0.2.0-x64.exe) is **unsigned** and Windows may show an unknown publisher warning. Save the [published checksum](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.1/RepoReady-Setup-0.2.0-x64.exe.sha256) in the same folder. Run this in PowerShell there before installing.
+
+```powershell
+$file = ".\RepoReady-Setup-0.2.0-x64.exe"
+$expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
+```
+
+Stop if verification fails. The checksum checks file integrity and does not authenticate the publisher. Beta 1 displays version 0.2.0 internally.
+
+### CLI and local dashboard
+
+Download the [archive for your platform](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0). Run the matching commands in your downloads folder, substituting your own project directory.
+
+**Windows x64 · PowerShell**
+
+```powershell
+Expand-Archive .\repoready-v0.2.0-windows-x64.zip -DestinationPath .
+Set-Location .\repoready-v0.2.0-windows-x64
+.\repoready.exe scan "C:\Projects\Orbit Notes"
+.\repoready.exe dashboard
+```
+
+**Linux x64 or macOS arm64 · shell**
+
+```sh
+archive=repoready-v0.2.0-linux-x64
+# On Apple silicon, use this instead before extracting:
+# archive=repoready-v0.2.0-macos-arm64
+tar -xzf "$archive.tar.gz"
+cd "$archive"
+./repoready scan "$HOME/Projects/Orbit Notes"
+./repoready dashboard
+```
+
+The last command is optional. In the browser, enter an absolute folder path and choose **Scan**. Stop the local server with Ctrl+C.
+
+## Why RepoReady?
+
+A green build can still leave a new contributor with a broken README link. RepoReady groups findings by severity, shows the affected path and suggests a fix. Use the dashboard to review changes between scans or export a report for your team.
+
+*Development preview from a synthetic project.* The score summarizes enabled checks. It cannot certify security or code quality. Desktop update notifications, history deletion controls and the redesigned workspace shown here target the next beta. The published CLI 0.2.0 predates DOC010 and the full template diff preview.
+
+### Local scan history
+
+Reopen earlier reports to compare scores. In the Beta 2 preview, you can delete a single scan or clear all saved reports without changing the repository.
+
+![Orbit Notes scan history showing previous scores and controls to delete one scan or clear all history](docs/images/history.png)
+
+[Explore the scan rules](docs/reference.md#rules)
+
+## Usage
+
+With the executable on your PATH, run these from your repository root.
+
+```sh
+repoready scan .
+repoready scan . --fail-on warning
+repoready scan . --format markdown --output report.md
+repoready init . --dry-run
+repoready rules
+```
+
+Interactive text scans show entry counts, four categories, a score bar and
+elapsed time. Set `NO_COLOR=1` to disable color. Use `--progress` to print
+counts to stderr even when redirecting stdout or exporting JSON.
+
+Use `--fail-on error`, `warning` or `info` to exit with code 1 when a finding
+of that severity or higher exists. This is useful in CI.
+
+Reports can be exported with `--format json`, `markdown` or `html`. Add
+`--output <file>` to save one; existing files are never overwritten.
+
+Only `init` without `--dry-run` writes missing templates. Review the preview first. See the [rule list, template diff, report comparison and local API guide](docs/reference.md).
+
+## GitHub Action
+
+The composite action builds only the analyzer from its own revision.
+It requires Bash, Node.js, CMake 3.25+ and a C++20 compiler. Use this
+workflow in another repository. For a fixed revision, replace the Action tag with the full commit SHA you reviewed.
+
+```yaml
+name: Repository quality
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: m1chu30/RepoReady@action-v0.2.0
+        id: quality
+        with:
+          path: "."
+          fail-on: warning
+          use-config: "true"
+```
+
+RepoReady's own CI uses `uses: ./` after checkout to test the action from
+the current pull request.
+
+The action returns `score`, `findings` and `report` (an absolute JSON path).
+Use `error` (default), `warning`, `info` or `none` for the threshold.
+Use `use-config: "false"` to ignore configuration from the checked-out
+project. Incomplete scans always fail the action.
+
+## Configuration
+
+Add a `.repoready` file to the repository root to disable rules:
+
+```text
+# one or more rule IDs, separated by commas
+disable = DOC006, DOC007
+```
+
+Reports list the disabled rules. Use `--no-config` to ignore the file.
+Run `repoready config <path>` to inspect available rules and disabled IDs.
+CI detection looks for common commands and can miss wrappers or custom tasks.
+
+In source builds, DOC010 checks literal `npm run <name>` instructions in README setup, build and usage sections against the root package scripts. It skips workspaces, chained commands and npm options. See [syntax and limits](docs/reference.md#checking-npm-setup-instructions).
+
+## Privacy and safety
+
+Scanning is read-only and never executes code from the scanned repository.
+Symbolic links are not followed. The `.git`, `node_modules` and `.vs`
+directories are skipped. The `build`, `out` and `dist` directories are only
+searched for `.env` files.
+To see whether a `.env` file is tracked, RepoReady reads `.git/index` and never
+runs Git. Example templates such as `.env.example` are ignored.
+
+RepoReady is not a vulnerability scanner.
+
+Desktop and API history can store local paths and complete reports. Turn saving off in Settings for private projects. CLI scans do not enter history. In development builds, Settings also lets you disable periodic GitHub release checks. These requests contain no paths or scan data. Review reports before sharing them.
+
+## Desktop scan controls
+
+While a scan runs, the desktop app shows elapsed time and the entry counts
+reported by the CLI. The total is unknown. Use **Cancel scan** to stop only
+the current analyzer. **Retry scan** reuses the attempted folder and **Rescan**
+checks the displayed repository again. Cancelled, timed-out, truncated and
+unreadable scans leave the previous report and saved history intact.
+
+## Creating missing files
+
+In the desktop app or browser dashboard, scan a repository and open **Templates**.
+Click a path to inspect the unified diff and check only the files you want.
+**Review changes** shows the target directory and selected paths. Only **Apply**
+creates files. RepoReady then lists created and skipped files and rescans the folder
+using the current history and configuration preferences.
+
+Previews expire after five minutes. Refresh if the repository or template plan
+changes. Existing files are never replaced. A write failure can leave some of
+the selected files in place, so check the refreshed preview before retrying.
+Use a matching CLI build with the dashboard.
+
+Run `repoready init <path> --dry-run` to list skipped templates and see
+the full unified diff for each new file without writing anything. Remove `--dry-run`
+to add missing contributing, security and conduct documents, two GitHub issue
+templates and a pull request template. Existing files are preserved. Review
+the generated text and add private contact addresses before committing.
+
+## Development
 
 ### Scan with the extracted CLI
 
@@ -62,198 +238,11 @@ cmake --build build --target repoready_dashboard
 ./build/apps/cli/repoready dashboard
 ```
 
-## Usage
+Run `npm test` and `npm run typecheck` after installing dependencies. For Electron, build the CLI first and run `npm run desktop`. See [Windows packaging](docs/windows-installer.md), [Linux packaging](docs/linux-desktop.md) and the [report and API contract](docs/report-contract.md).
 
-```powershell
-.\build\windows\apps\cli\Debug\repoready.exe scan .
-.\build\windows\apps\cli\Debug\repoready.exe scan . --format json
-.\build\windows\apps\cli\Debug\repoready.exe rules
-.\build\windows\apps\cli\Debug\repoready.exe version
-```
+## Roadmap and contributing
 
-Interactive text scans show entry counts, four categories, a score bar and
-elapsed time. Set `NO_COLOR=1` to disable color. Use `--progress` to print
-counts to stderr even when redirecting stdout or exporting JSON.
-
-Use `--fail-on error`, `warning` or `info` to exit with code 1 when a finding
-of that severity or higher exists. This is useful in CI.
-
-Reports can be exported with `--format json`, `markdown` or `html`. Add
-`--output <file>` to save one; existing files are never overwritten.
-
-## Compare two scans
-
-From a RepoReady source checkout with Node.js 24.12 or newer, save two
-JSON reports for the same project outside the scanned directory. Use the
-same engine version and disabled rules for both scans.
-
-```powershell
-$cli = ".\build\windows\apps\cli\Debug\repoready.exe"
-& $cli scan C:\projects\my-app --format json --output before.json
-# Make changes in my-app, then scan it again.
-& $cli scan C:\projects\my-app --format json --output after.json
-npm run compare -- before.json after.json --fail-on-new
-```
-
-The comparison shows the score difference and groups findings by rule ID
-and relative path. A new path counts as a new finding. A change to severity
-or description appears under **Changed**. Reports do not identify the
-repository, so check that both files belong to the same project.
-
-By default, a successful comparison exits with 0. With `--fail-on-new`,
-new findings or increases in severity return 1 even if the score stayed
-the same. Invalid reports, duplicate finding keys, incomplete scans,
-unreadable entries and incompatible settings return 2.
-
-## Creating missing files
-
-In the desktop app or browser dashboard, scan a repository and open **Templates**.
-Click a path to inspect the unified diff and check only the files you want.
-**Review changes** shows the target directory and selected paths. Only **Apply**
-creates files. RepoReady then lists created and skipped files and rescans the folder
-using the current history and configuration preferences.
-
-Previews expire after five minutes. Refresh if the repository or template plan
-changes. Existing files are never replaced. A write failure can leave some of
-the selected files in place, so check the refreshed preview before retrying.
-Use a matching CLI build with the dashboard.
-
-Run `repoready init <path> --dry-run` to list skipped templates and see
-the full unified diff for each new file without writing anything. Remove `--dry-run`
-to add missing contributing, security and conduct documents, two GitHub issue
-templates and a pull request template. Existing files are preserved. Review
-the generated text and add private contact addresses before committing.
-
-## Rules
-
-| ID     | Checks for                                   |
-|--------|----------------------------------------------|
-| DOC001 | Missing README                               |
-| DOC002 | Missing LICENSE                              |
-| DOC003 | Missing CONTRIBUTING (root, .github or docs) |
-| DOC004 | Missing SECURITY (root, .github or docs)     |
-| DOC005 | README without an installation section       |
-| DOC006 | README without a usage section               |
-| DOC007 | Missing CODE_OF_CONDUCT (root, .github, docs) |
-| DOC008 | README links to missing local files         |
-| DOC009 | Empty markup README                         |
-| DOC010 | README instructions reference missing npm scripts |
-| CFG001 | Code repository without a root .gitignore   |
-| CI001  | No CI configuration in a code repository     |
-| CI002  | CI that does not appear to run tests         |
-| CI003  | CMake project with no recognized CI build command |
-| SEC001 | `.env` file, Git status unknown              |
-| SEC002 | `.env` file tracked by Git                   |
-| SEC003 | Local `.env` file that Git does not track    |
-
-### Checking npm setup instructions
-
-`DOC010` compares literal `npm run <name>` commands in setup, build and
-usage sections of the root Markdown README with the root `package.json`.
-It checks standalone commands, inline code and common shell fences.
-For example, if the README says `npm run serve` and the script was renamed
-to `dev`, the warning includes `serve` and the README line number. Update
-the instructions or restore the script. No commands are executed.
-
-The check skips workspaces, multiple manifests, directory changes, malformed
-or missing manifests, incomplete scans and files over 256 KiB. It does not
-interpret shell variables, chains or npm options such as `--prefix`.
-Only the first occurrence of each missing name is listed, up to 32 names.
-Use `disable = DOC010` in `.repoready` to turn the check off.
-
-## Safety
-
-Scanning is read-only and never executes code from the scanned repository.
-Symbolic links are not followed. The `.git`, `node_modules` and `.vs`
-directories are skipped. The `build`, `out` and `dist` directories are only
-searched for `.env` files.
-To see whether a `.env` file is tracked, RepoReady reads `.git/index` and never
-runs Git. Example templates such as `.env.example` are ignored.
-
-RepoReady is not a vulnerability scanner.
-
-## Configuration
-
-Add a `.repoready` file to the repository root to disable rules:
-
-```text
-# one or more rule IDs, separated by commas
-disable = DOC006, DOC007
-```
-
-Reports list the disabled rules. Use `--no-config` to ignore the file.
-Run `repoready config <path>` to inspect available rules and disabled IDs.
-CI detection looks for common commands and can miss wrappers or custom tasks.
-
-## GitHub Action
-
-The composite action builds only the analyzer from its own revision.
-It requires Bash, Node.js, CMake 3.25+ and a C++20 compiler. Use this
-workflow in another repository that has access to RepoReady. While
-RepoReady is private, enable Actions sharing for eligible repositories
-before using the example. For a fixed revision, replace `v0.2.0` with
-the full commit SHA you reviewed.
-
-```yaml
-name: Repository quality
-on: [pull_request]
-permissions:
-  contents: read
-jobs:
-  quality:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: m1chu30/RepoReady@v0.2.0
-        id: quality
-        with:
-          path: "."
-          fail-on: warning
-          use-config: "true"
-```
-
-RepoReady's own CI uses `uses: ./` after checkout to test the action from
-the current pull request.
-
-The action returns `score`, `findings` and `report` (an absolute JSON path).
-Use `error` (default), `warning`, `info` or `none` for the threshold.
-Use `use-config: "false"` to ignore configuration from the checked-out
-project. Incomplete scans always fail the action.
-
-## Local API and scan history
-
-After building the CLI, install Node.js 24.12 or newer and run these commands
-from the project root:
-
-```powershell
-npm ci
-npm start
-```
-
-The API listens on `127.0.0.1:4317`. By default it uses the Windows Debug
-executable. Set `REPOREADY_CLI` to use another build. Run `npm run dashboard`
-in a second terminal to start the browser dashboard.
-
-Successful API scans save the repository path, timestamp and JSON report
-locally. These can contain private folder and file names. CLI scans do not
-enter history. The API keeps the most recent 50 reports within a 32 MiB
-report budget. On Windows the database is `%LOCALAPPDATA%\RepoReady\history.sqlite`.
-Other systems use `$XDG_STATE_HOME/repoready/history.sqlite` or
-`~/.local/state/repoready/history.sqlite`.
-
-Before starting the API, set `$env:REPOREADY_HISTORY = "memory"` to keep
-only the current session, or `"off"` to skip storage. The default is
-`"local"`. Changing modes leaves previously saved reports untouched.
-To view history while the server is running:
-
-```powershell
-(Invoke-RestMethod http://127.0.0.1:4317/api/history).items
-```
-
-See the [API contract](docs/report-contract.md) for per-scan opt-out,
-JSON downloads and deletion.
+Follow [open issues](https://github.com/m1chu30/RepoReady/issues) for planned work. [Report a bug](https://github.com/m1chu30/RepoReady/issues/new) with your OS, version and reproduction steps. Remove sensitive paths and report details first. Read the [contribution guide](CONTRIBUTING.md) before opening a pull request and use the [security policy](SECURITY.md) for private disclosures.
 
 ## License
 

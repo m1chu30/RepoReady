@@ -14,19 +14,24 @@ export function resolveCli(root: string, resources: string, packaged: boolean, o
   return file;
 }
 
-export function scan(executable: string, folder: string, useConfig: boolean, signal: AbortSignal) {
+export function scan(executable: string, folder: string, useConfig: boolean, signal: AbortSignal,
+    progress?: (entries: number) => void, timeoutMs = 60_000) {
+  if (signal.aborted) return Promise.reject(new Error("Scan cancelled."));
   return new Promise<ScanReport>((resolve, reject) => {
-    const args = ["scan", folder, "--format", "json"];
+    const args = ["scan", folder, "--format", "json", "--progress"];
     if (!useConfig) args.push("--no-config");
     const child = spawn(executable, args, {
-      cwd: dirname(executable), shell: false, windowsHide: true, signal, stdio: ["ignore", "pipe", "pipe"],
+      cwd: dirname(executable), shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     let failure = "";
     const stop = (message: string) => {
-      failure ||= message;
-      child.kill();
+      if (failure) return;
+      failure = message;
+      child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => stop("Scan timed out after 60 seconds."), 60_000);
+    const cancel = () => stop("Scan cancelled. Retry when ready.");
+    signal.addEventListener("abort", cancel, { once: true });
+    const timer = setTimeout(() => stop("Scan timed out. Retry or select a smaller folder."), timeoutMs);
     const data: Buffer[] = [];
     let bytes = 0;
     let stderr = "";
@@ -37,23 +42,34 @@ export function scan(executable: string, folder: string, useConfig: boolean, sig
       else data.push(chunk);
     });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-      stderr += chunk.slice(0, 2048 - stderr.length);
+      // Progress records can span pipe chunks. Keep only a bounded tail.
+      const text = stderr + chunk;
+      const matches = text.matchAll(/Analyzing repository\.\.\. (\d+) entries/g);
+      for (const match of matches) {
+        if (!failure && match.index + match[0].length > stderr.length) progress?.(Number(match[1]));
+      }
+      stderr = text.slice(-2048);
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
       clearTimeout(timer);
       const reason = error.code === "ENOENT" ? " The executable is missing. Check the installation." : "";
-      reject(new Error(signal.aborted ? "Scan cancelled." : "Could not start the RepoReady CLI." + reason));
+      failure ||= "Could not start the RepoReady CLI." + reason;
     });
     child.once("close", code => {
       clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
       if (failure || code !== 0) {
-        reject(new Error(failure || stderr.trim() || "Repository scan failed."));
+        const detail = stderr.split("Error: ").at(-1)?.trim();
+        const inaccessible = /not an accessible directory|cannot be read|Directory not found/i.test(stderr);
+        reject(new Error(failure || (inaccessible
+          ? "Cannot access this folder. Check its location and permissions, then retry."
+          : "Analyzer failed. " + (stderr.includes("Error: ") ? detail : "Retry or check the installation."))));
         return;
       }
       try {
         resolve(parseReport(Buffer.concat(data).toString("utf8")));
       } catch {
-        reject(new Error("The CLI returned an invalid or unsupported JSON report."));
+        reject(new Error("Invalid analyzer report. Check the CLI version and retry."));
       }
     });
   });
