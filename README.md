@@ -5,12 +5,13 @@
 **Make every repository ready for its next contributor.** Find broken setup instructions, missing project files and gaps in CI before someone opens an issue. Run a read-only scan locally or check every pull request.
 
 [![MIT](https://img.shields.io/badge/license-MIT-7366de)](LICENSE)
-[![Windows x64 desktop beta 1](https://img.shields.io/badge/Windows_x64-desktop_beta_1-7366de)](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.1)
+[![Windows x64 desktop beta 2](https://img.shields.io/badge/Windows_x64-desktop_beta_2-7366de)](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.2)
+[![Linux x64 desktop beta 2 preview](https://img.shields.io/badge/Linux_x64-desktop_beta_2_preview-7366de)](https://github.com/m1chu30/RepoReady/releases/tag/desktop-linux-v0.2.0-beta.2)
 [![CLI 0.2.0](https://img.shields.io/badge/CLI-0.2.0-357555)](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0)
 
-**[Download the Windows desktop beta](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.1)** · [CLI and browser dashboard](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0) · [GitHub Action](#github-action) · [Build from source](#build-from-source)
+**[Download Beta 2 for Windows x64](https://github.com/m1chu30/RepoReady/releases/tag/desktop-v0.2.0-beta.2)** · **[Download Beta 2 for Linux x64 (preview)](https://github.com/m1chu30/RepoReady/releases/tag/desktop-linux-v0.2.0-beta.2)** · [CLI and browser dashboard 0.2.0](https://github.com/m1chu30/RepoReady/releases/tag/v0.2.0) · [GitHub Action](#github-action) · [Build from source](#build-from-source)
 
-*Beta 2 preview · A real scan of the Orbit Notes demo project.*
+*RepoReady dashboard · A real scan of the Orbit Notes demo project.*
 
 ![Development dashboard showing the Orbit Notes sample scan with readiness score, file hotspots, language breakdown and suggested fixes](docs/images/dashboard.png)
 
@@ -18,21 +19,45 @@
 
 | Interface | Published builds | First scan |
 | --- | --- | --- |
-| Desktop beta 1 | Windows x64 | Install, choose **Select Repository** and pick the project root. No extra runtime required. |
+| Desktop Beta 2 | Windows x64 | Install, open RepoReady, choose **Select Repository** and pick the project root. No extra runtime required. |
+| Desktop Beta 2 (preview) | Linux x64 (AppImage or .deb) | Launch the AppImage or install the Debian package, then select your repository. No separate Node.js or CLI installation required. |
 | CLI 0.2.0 | Windows x64, Linux x64, macOS arm64 | Extract the archive and run the executable with `scan .` from your project. |
 | Local browser dashboard | Same archives as the CLI | Keep the adjacent `dashboard` folder. Install Node.js 24.12+, run `repoready dashboard` and open the printed local URL. |
 
 ### Windows desktop
 
-The [beta installer](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.1/RepoReady-Setup-0.2.0-x64.exe) is **unsigned** and Windows may show an unknown publisher warning. Save the [published checksum](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.1/RepoReady-Setup-0.2.0-x64.exe.sha256) in the same folder. Run this in PowerShell there before installing.
+The [beta installer](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.2/RepoReady-Setup-0.2.0-beta.2-x64.exe) is **unsigned** and Windows may show an unknown publisher warning. Save the [published checksum](https://github.com/m1chu30/RepoReady/releases/download/desktop-v0.2.0-beta.2/RepoReady-Setup-0.2.0-beta.2-x64.exe.sha256) in the same folder. Run this in PowerShell there before installing.
 
 ```powershell
-$file = ".\RepoReady-Setup-0.2.0-x64.exe"
+$file = ".\RepoReady-Setup-0.2.0-beta.2-x64.exe"
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 ```
 
-Stop if verification fails. The checksum checks file integrity and does not authenticate the publisher. Beta 1 displays version 0.2.0 internally.
+Stop if verification fails. The checksum checks file integrity and does not authenticate the publisher. The Beta 2 app displays version 0.2.0-beta.2.
+
+### Linux desktop (x64 preview)
+
+Choose the [AppImage](https://github.com/m1chu30/RepoReady/releases/download/desktop-linux-v0.2.0-beta.2/RepoReady-0.2.0-beta.2-linux-x64.AppImage) ([SHA-256](https://github.com/m1chu30/RepoReady/releases/download/desktop-linux-v0.2.0-beta.2/RepoReady-0.2.0-beta.2-linux-x64.AppImage.sha256)) or the [.deb package](https://github.com/m1chu30/RepoReady/releases/download/desktop-linux-v0.2.0-beta.2/RepoReady-0.2.0-beta.2-linux-x64.deb) ([SHA-256](https://github.com/m1chu30/RepoReady/releases/download/desktop-linux-v0.2.0-beta.2/RepoReady-0.2.0-beta.2-linux-x64.deb.sha256)). Save the matching checksum next to the download and run the relevant commands in that directory.
+
+**AppImage**
+
+```sh
+sha256sum -c RepoReady-0.2.0-beta.2-linux-x64.AppImage.sha256 &&
+chmod +x RepoReady-0.2.0-beta.2-linux-x64.AppImage &&
+./RepoReady-0.2.0-beta.2-linux-x64.AppImage
+```
+
+**Debian package**
+
+```sh
+sha256sum -c RepoReady-0.2.0-beta.2-linux-x64.deb.sha256 &&
+sudo apt install ./RepoReady-0.2.0-beta.2-linux-x64.deb
+```
+
+After installation, launch RepoReady as your normal user. Do not disable the application's sandbox.
+
+Both packages were tested after extraction on Ubuntu 22.04 x64 in CI. Linux Mint, full Debian package installation, FUSE mounting and desktop launchers still need verification. See the [Linux release notes](https://github.com/m1chu30/RepoReady/releases/tag/desktop-linux-v0.2.0-beta.2) for details.
 
 ### CLI and local dashboard
 
@@ -65,11 +90,11 @@ The last command is optional. In the browser, enter an absolute folder path and 
 
 A green build can still leave a new contributor with a broken README link. RepoReady groups findings by severity, shows the affected path and suggests a fix. Use the dashboard to review changes between scans or export a report for your team.
 
-*Development preview from a synthetic project.* The score summarizes enabled checks. It cannot certify security or code quality. Desktop update notifications, history deletion controls and the redesigned workspace shown here target the next beta. The published CLI 0.2.0 predates DOC010 and the full template diff preview.
+*Development preview from a synthetic project.* The score summarizes enabled checks. It cannot certify security or code quality. Desktop Beta 2 includes update notifications, history deletion controls and a redesigned workspace. The published CLI 0.2.0 predates DOC010 and the full template diff preview.
 
 ### Local scan history
 
-Reopen earlier reports to compare scores. In the Beta 2 preview, you can delete a single scan or clear all saved reports without changing the repository.
+Reopen earlier reports to compare scores. In Desktop Beta 2, you can delete a single scan or clear all saved reports without changing the repository.
 
 ![Orbit Notes scan history showing previous scores and controls to delete one scan or clear all history](docs/images/history.png)
 
@@ -146,7 +171,7 @@ Reports list the disabled rules. Use `--no-config` to ignore the file.
 Run `repoready config <path>` to inspect available rules and disabled IDs.
 CI detection looks for common commands and can miss wrappers or custom tasks.
 
-In source builds, DOC010 checks literal `npm run <name>` instructions in README setup, build and usage sections against the root package scripts. It skips workspaces, chained commands and npm options. See [syntax and limits](docs/reference.md#checking-npm-setup-instructions).
+In Desktop Beta 2 and current source builds, DOC010 checks literal `npm run <name>` instructions in README setup, build and usage sections against the root package scripts. It skips workspaces, chained commands and npm options. See [syntax and limits](docs/reference.md#checking-npm-setup-instructions).
 
 ## Privacy and safety
 
@@ -159,7 +184,7 @@ runs Git. Example templates such as `.env.example` are ignored.
 
 RepoReady is not a vulnerability scanner.
 
-Desktop and API history can store local paths and complete reports. Turn saving off in Settings for private projects. CLI scans do not enter history. In development builds, Settings also lets you disable periodic GitHub release checks. These requests contain no paths or scan data. Review reports before sharing them.
+Desktop and API history can store local paths and complete reports. Turn saving off in Settings for private projects. CLI scans do not enter history. In Desktop Beta 2, Settings also lets you disable periodic GitHub release checks. These requests contain no paths or scan data. Review reports before sharing them.
 
 ## Desktop scan controls
 
