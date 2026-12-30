@@ -45,7 +45,7 @@ the generated text and add private contact addresses before committing.
 | DOC007 | Missing CODE_OF_CONDUCT (root, .github, docs) |
 | DOC008 | README links to missing local files         |
 | DOC009 | Empty markup README                         |
-| DOC010 | README instructions reference missing npm scripts |
+| DOC010 | README instructions reference commands without matching package scripts |
 | CFG001 | Code repository without a root .gitignore   |
 | CI001  | No CI configuration in a code repository     |
 | CI002  | CI that does not appear to run tests         |
@@ -56,7 +56,8 @@ the generated text and add private contact addresses before committing.
 
 ### Checking npm setup instructions
 
-`DOC010` compares literal `npm run <name>` commands in setup, build and
+`DOC010` compares literal `npm run <name>`, `pnpm run <name>`,
+`yarn run <name>` and `bun run <name>` commands in setup, build and
 usage sections of the root Markdown README with the root `package.json`.
 It checks standalone commands, inline code and common shell fences.
 For example, if the README says `npm run serve` and the script was renamed
@@ -65,8 +66,13 @@ the instructions or restore the script. No commands are executed.
 
 The check skips workspaces, multiple manifests, directory changes, malformed
 or missing manifests, incomplete scans and files over 256 KiB. It does not
-interpret shell variables, chains or npm options such as `--prefix`.
-Only the first occurrence of each missing name is listed, up to 32 names.
+interpret shell variables, chains or package manager options such as `--prefix`.
+Use explicit run commands, not shorthand like `yarn dev`. For pnpm, Yarn and
+Bun, the check skips pnpm workspaces and names matching a declared dependency
+(including the unscoped part). Bun targets containing dots are skipped as
+possible files. A binary may have a different name from its package: the
+warning means no matching script was found, not that execution will fail.
+Only the first line per manager and missing script is listed, up to 32 commands.
 Use `disable = DOC010` in `.repoready` to turn the check off.
 
 ## Local API and scan history

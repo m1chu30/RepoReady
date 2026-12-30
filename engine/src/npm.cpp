@@ -32,8 +32,8 @@ std::optional<std::string> readSmallFile(const fs::path& path) {
 // object. Unrecognized or ambiguous manifests do not justify a warning.
 class Manifest {
     View rest;
-    enum class Context { root, scripts, other };
-    Names names;
+    enum class Context { root, scripts, dependencies, other };
+    Names names, tools;
 
     bool take(char c) {
         if (rest.empty() || rest.front() != c) return false;
@@ -124,12 +124,17 @@ class Manifest {
             if (context == Context::root && key == "workspaces") return false;
             if (context == Context::root && key == "scripts") {
                 if (!object(Context::scripts, depth + 1)) return false;
+            } else if (context == Context::root && rest.starts_with('{') &&
+                       (key == "dependencies" || key == "devDependencies" ||
+                        key == "optionalDependencies" || key == "peerDependencies")) {
+                if (!object(Context::dependencies, depth + 1)) return false;
             } else if (context == Context::scripts) {
                 std::string ignored;
                 if (!string(ignored)) return false;
                 names.insert(key);
-            } else if (!value(depth + 1)) {
-                return false;
+            } else {
+                if (context == Context::dependencies) tools.insert(key.substr(key.rfind('/') + 1));
+                if (!value(depth + 1)) return false;
             }
             whitespace();
         } while (take(','));
@@ -137,6 +142,7 @@ class Manifest {
     }
 
 public:
+    const Names& possibleTools() const { return tools; }
     explicit Manifest(View text) : rest(text) {}
     std::optional<Names> scripts() {
         whitespace();
@@ -153,11 +159,14 @@ View trim(View line) {
     return line.substr(start, line.find_last_not_of(" \t\r") - start + 1);
 }
 
-View scriptName(View command) {
+struct Invocation { View manager, name; };
+
+Invocation parseRun(View command) {
     command = trim(command);
     if (command.starts_with("$ ")) command = trim(command.substr(2));
-    if (!command.starts_with("npm ") && !command.starts_with("npm\t")) return {};
-    command = trim(command.substr(4));
+    const auto manager = command.substr(0, command.find_first_of(" \t"));
+    if (manager != "npm" && manager != "pnpm" && manager != "yarn" && manager != "bun") return {};
+    command = trim(command.substr(manager.size()));
     if (!command.starts_with("run ") && !command.starts_with("run\t")) return {};
     command = trim(command.substr(4));
     const auto name = command.substr(0, command.find_first_of(" \t"));
@@ -166,12 +175,14 @@ View scriptName(View command) {
         return {};
     const auto suffix = trim(command.substr(name.size()));
     if (!suffix.empty() && !suffix.starts_with("#") && !suffix.starts_with("-- ")) return {};
-    return name;
+    if (suffix.starts_with("-- ") && suffix.find_first_of("&|;<>$`") != View::npos) return {};
+    if (manager == "bun" && name.find('.') != View::npos) return {};  // May be a file.
+    return {manager, name};
 }
 
 // A changed working directory makes subsequent bare commands ambiguous.
 // Skip such instructions instead of trying to interpret the shell.
-std::string inspect(View markdown, const Names& scripts) {
+std::string inspect(View markdown, const Names& scripts, const Names& tools, bool workspace, bool defaultStart) {
     std::istringstream input{std::string(markdown)};
     std::string raw, previous, fence, missing;
     Names seen;
@@ -217,12 +228,18 @@ std::string inspect(View markdown, const Names& scripts) {
         if (text.find("cd ") != View::npos || text.find("cd\t") != View::npos ||
             text.find("pushd ") != View::npos || text.find("Set-Location ") != View::npos) return {};
         auto check = [&](View command) {
-            const auto name = scriptName(command);
-            if (name.empty() || scripts.contains(name) || name == "env" || name == "restart" ||
-                seen.size() >= 32 || !seen.emplace(name).second) return;
-            if (missing.empty()) missing = "Missing npm scripts in package.json: ";
+            const auto [manager, name] = parseRun(command);
+            if (name.empty() || scripts.contains(name) || seen.size() >= 32) return;
+            if (manager == "npm") {
+                if (name == "env" || name == "restart" || (name == "start" && defaultStart)) return;
+            } else if (workspace || tools.contains(name)) {
+                return;
+            }
+            const auto invocation = std::string(manager) + " run " + std::string(name);
+            if (!seen.insert(invocation).second) return;
+            if (missing.empty()) missing = "No matching script in package.json: ";
             else missing += ", ";
-            missing += std::string(name) + " (README line " + std::to_string(line) + ")";
+            missing += invocation + " (README line " + std::to_string(line) + ")";
         };
         check(text);
         if (!fence.empty()) continue;
@@ -247,16 +264,19 @@ void checkNpmScripts(const fs::path& root, const fs::path& manifest, ScanResult&
     for (char& c : ext) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     if (ext != ".md" && ext != ".markdown") return;
     const auto markdown = readSmallFile(readme);
-    if (!markdown || markdown->find("npm") == std::string::npos) return;
+    if (!markdown || markdown->find("run") == std::string::npos) return;
     const auto json = readSmallFile(manifest);
     if (!json) return;
-    auto scripts = Manifest(*json).scripts();
+    Manifest parsed(*json);
+    auto scripts = parsed.scripts();
     if (!scripts) return;
     // npm may supply a default start script when server.js is present.
     std::error_code ec;
-    if (fs::symlink_status(root / "server.js", ec).type() != fs::file_type::not_found)
-        scripts->insert("start");
-    result.missingScripts = inspect(*markdown, *scripts);
+    const auto present = [&](const char* path) {
+        return fs::symlink_status(root / path, ec).type() != fs::file_type::not_found;
+    };
+    const bool workspace = present("pnpm-workspace.yaml") || present("pnpm-workspace.yml");
+    result.missingScripts = inspect(*markdown, *scripts, parsed.possibleTools(), workspace, present("server.js"));
 }
 
 }  // namespace repoready

@@ -171,7 +171,7 @@ Reports list the disabled rules. Use `--no-config` to ignore the file.
 Run `repoready config <path>` to inspect available rules and disabled IDs.
 CI detection looks for common commands and can miss wrappers or custom tasks.
 
-In Desktop Beta 2 and current source builds, DOC010 checks literal `npm run <name>` instructions in README setup, build and usage sections against the root package scripts. It skips workspaces, chained commands and npm options. See [syntax and limits](docs/reference.md#checking-npm-setup-instructions).
+In Desktop Beta 2 and current source builds, DOC010 checks literal `npm run <name>` instructions in README setup, build and usage sections against the root package scripts. The development branch also checks explicit `pnpm run`, `yarn run` and `bun run` commands without executing them. See [syntax and limits](docs/reference.md#checking-npm-setup-instructions).
 
 ## Privacy and safety
 
